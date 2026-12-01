@@ -28,5 +28,10 @@
     "@scure/base": "^2.4.0",
     "buffer": "^6.0.3",
     "viem": "^2.57.7"
+  },
+  "overrides": {
+    "@meteorwallet/sdk": {
+      "nanoid": "5.1.16"
+    }
   }
 }
