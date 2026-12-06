@@ -315,7 +315,7 @@ async function lineTransfer(deps: TransferDeps, user: User, l: LineRaw): Promise
  */
 function lineState(t: TransferView | undefined, gone: boolean): { state: LineState; canQuote: boolean } {
   if (!t) return { state: "unsent", canQuote: true };
-  // eslint-disable-next-line @typescript-eslint/switch-exhaustiveness-check -- the status column is text: any other value, known or not, must stay "processing" and never be quotable
+  // eslint-disable-next-line @typescript-eslint/switch-exhaustiveness-check -- the status column is text, so every other value, known or not, must stay "processing" and never be quotable
   switch (t.status) {
     case "SUCCESS":
       return { state: "sent", canQuote: false };
