@@ -324,6 +324,12 @@ async function spentInWindow(db: Db, owner: string, originAsset: string, now: Da
  * there). The whitelist matches on destination asset, recipient type and recipient. Payroll lines are separate
  * transfers, so each line is capped and they accumulate in the 24 h window.
  */
+/** The cap set for a token, if the owner set one. */
+function capOf(caps: Record<string, string>, tokenId: string): bigint | undefined {
+  const cap = Object.hasOwn(caps, tokenId) ? caps[tokenId] : undefined;
+  return cap === undefined ? undefined : BigInt(cap);
+}
+
 export async function enforceLimits(
   deps: { db: Db; now: Date }, user: User,
   req: Pick<TransferRequest, "kind" | "originAsset" | "destinationAsset" | "recipientType" | "recipient" | "billId">,
@@ -335,10 +341,12 @@ export async function enforceLimits(
   const row = await loadPolicy(deps.db, user.account);
   const l = row ? parsedRow(row).limits : undefined;
   if (!l) return;
-  if (!opts.dailyOnly && Object.hasOwn(l.perTx, req.originAsset) && amountLeaving > BigInt(l.perTx[req.originAsset])) throw bad(PER_TX_LIMIT);
-  if (Object.hasOwn(l.daily, req.originAsset)) {
+  const perTx = opts.dailyOnly ? undefined : capOf(l.perTx, req.originAsset);
+  if (perTx !== undefined && amountLeaving > perTx) throw bad(PER_TX_LIMIT);
+  const daily = capOf(l.daily, req.originAsset);
+  if (daily !== undefined) {
     const spent = await spentInWindow(deps.db, user.account, req.originAsset, deps.now, opts.committedOnly === true, opts.exclude ?? null);
-    if (spent + amountLeaving > BigInt(l.daily[req.originAsset])) throw bad(DAILY_LIMIT);
+    if (spent + amountLeaving > daily) throw bad(DAILY_LIMIT);
   }
   if (opts.dailyOnly || !l.whitelistOnly) return;
   if (req.kind === "bill" && typeof req.billId === "string") {

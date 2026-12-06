@@ -44,10 +44,11 @@ function parseRoute(hash: string): Route | null {
     if (!m) continue;
     const params: Record<string, string> = {};
     r.keys.forEach((k, i) => {
+      const raw = m[i + 1] ?? "";
       try {
-        params[k] = decodeURIComponent(m[i + 1]);
+        params[k] = decodeURIComponent(raw);
       } catch {
-        params[k] = m[i + 1];
+        params[k] = raw;
       }
     });
     return { mount: r.mount, params, public: !!r.public, nav: r.nav, title: r.title };

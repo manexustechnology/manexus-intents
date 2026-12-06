@@ -349,9 +349,9 @@ async function lineRows(db: Db, batchId: string): Promise<LineRaw[]> {
 
 /** Run `fn` over `items` with at most `limit` calls in flight. */
 async function pool<T>(items: T[], limit: number, fn: (x: T) => Promise<void>): Promise<void> {
-  let next = 0;
+  const queue = items.values(); // shared: each worker takes the next item when it is free
   const worker = async () => {
-    while (next < items.length) await fn(items[next++]);
+    for (const x of queue) await fn(x);
   };
   await Promise.all(Array.from({ length: Math.min(limit, items.length) }, worker));
 }

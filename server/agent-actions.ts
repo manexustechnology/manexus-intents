@@ -61,7 +61,7 @@ export async function approveProposal(deps: ApproveDeps, user: User, id: string,
     const x = p.params;
     if (p.type === "follow_up_invoice") {
       await move("executing", "done");
-      return { followUp: { payUrl: `${deps.origin}/#/pay/${encodeURIComponent(x.publicId)}` } };
+      return { followUp: { payUrl: `${deps.origin}/#/pay/${encodeURIComponent(String(x.publicId))}` } };
     }
     if (p.type === "convert") {
       quote = await quoteSwap(deps, user, { originAsset: x.originAsset, destinationAsset: x.destinationAsset, amount: x.amount, slippageBps: 100 });
@@ -76,7 +76,7 @@ export async function approveProposal(deps: ApproveDeps, user: User, id: string,
     } else {
       const originAsset = isRec(body) ? body.originAsset : undefined;
       if (typeof originAsset !== "string" || !originAsset) throw new HttpError(400, "Choose a token from your balance.");
-      quote = await quoteBillPayment(deps, user, x.billId, { originAsset });
+      quote = await quoteBillPayment(deps, user, x.billId ?? "", { originAsset });
     }
   } catch (e) {
     if (e === STALE) {

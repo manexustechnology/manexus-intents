@@ -92,22 +92,21 @@ function fromRaw(r: Raw): BillRow {
   };
 }
 
-/** Rows with display fields. An unknown token shows no formatted amount rather than raw base units. */
-export function billViews(rows: BillRow[], tokens: OneClickToken[], now: Date): BillView[] {
-  const today = now.toISOString().slice(0, 10);
-  return rows.map((b) => {
-    const t = tokenInfo(b.destinationAsset, tokens);
-    return {
-      ...b, symbol: t.symbol, blockchain: t.blockchain, ...(t.decimals !== undefined ? { decimals: t.decimals } : {}),
-      amountFormatted: t.decimals === undefined ? "" : formatAmount(BigInt(b.amount), t.decimals),
-      overdue: b.status === "scheduled" && b.dueDate < today,
-    };
-  });
+/** A row with display fields. An unknown token shows no formatted amount rather than raw base units. */
+function toView(b: BillRow, tokens: OneClickToken[], now: Date): BillView {
+  const t = tokenInfo(b.destinationAsset, tokens);
+  return {
+    ...b, symbol: t.symbol, blockchain: t.blockchain, ...(t.decimals !== undefined ? { decimals: t.decimals } : {}),
+    amountFormatted: t.decimals === undefined ? "" : formatAmount(BigInt(b.amount), t.decimals),
+    overdue: b.status === "scheduled" && b.dueDate < now.toISOString().slice(0, 10),
+  };
 }
+
+export const billViews = (rows: BillRow[], tokens: OneClickToken[], now: Date): BillView[] => rows.map((b) => toView(b, tokens, now));
 
 /** One bill with display fields; the token list is optional. */
 export async function billView(deps: Tokens & { now: Date }, bill: BillRow): Promise<BillView> {
-  return billViews([bill], await tokensOrEmpty(deps.oneclick), deps.now)[0];
+  return toView(bill, await tokensOrEmpty(deps.oneclick), deps.now);
 }
 
 export async function getBill(db: Db, owner: string, id: string): Promise<BillRow> {

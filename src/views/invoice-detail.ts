@@ -1,5 +1,5 @@
 import type { OwnerAttemptView as Payment, StatusResult } from "../../server/reconcile.ts";
-import { SETTLEMENT_TOKENS, settlementToken } from "../../shared/assets.ts";
+import { SETTLEMENT_TOKENS, settlementToken, USDC } from "../../shared/assets.ts";
 import { invoiceTotal, type InvoiceDraft, type InvoiceRow } from "../../shared/invoice.ts";
 import { escapeHTML as esc } from "../../shared/text.ts";
 import { formatAmount, baseUnits } from "../../shared/units.ts";
@@ -47,7 +47,7 @@ function blankDraft(): InvoiceDraft {
     client: "",
     issuer: "",
     dueDate: due,
-    tokenId: SETTLEMENT_TOKENS[0].tokenId,
+    tokenId: USDC,
     notes: "",
     items: [{ description: "", quantity: "1", unitPrice: "" }],
   };
@@ -236,7 +236,7 @@ export function mountInvoice(el: HTMLElement, params: Record<string, string>): (
   if (isNew) drawEditor();
   else {
     el.innerHTML = `<p class="muted" role="status">Loading…</p>`;
-    api<InvoiceRow>(`/api/invoices/${encodeURIComponent(params.id)}`).then(
+    api<InvoiceRow>(`/api/invoices/${encodeURIComponent(params.id ?? "")}`).then(
       (r) => {
         if (!alive) return;
         inv = r;

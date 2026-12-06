@@ -32,9 +32,8 @@ function cookieValue(header: string | null, name: string): string | null {
 export async function readSession(cookieHeader: string | null, secret: string, now = Date.now()): Promise<Session | null> {
   const token = cookieValue(cookieHeader, SESSION_COOKIE);
   if (!token) return null;
-  const parts = token.split(".");
-  if (parts.length !== 2) return null;
-  const [payload, mac] = parts;
+  const [payload, mac, ...rest] = token.split(".");
+  if (payload === undefined || mac === undefined || rest.length > 0) return null; // exactly "payload.mac"
   let macBytes: Uint8Array;
   let data: unknown;
   try {

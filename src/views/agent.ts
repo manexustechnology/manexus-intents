@@ -26,7 +26,7 @@ export type ReasonContext = {
 };
 
 type TokenInfo = { symbol: string; decimals: number; price?: number | undefined };
-function tokenInfo(ctx: Pick<ReasonContext, "balances" | "tokens">, id: string): TokenInfo | undefined {
+function tokenInfo(ctx: Pick<ReasonContext, "balances" | "tokens">, id: string | undefined): TokenInfo | undefined {
   const b = ctx.balances.find((x) => x.tokenId === id);
   const t = ctx.tokens.find((x) => x.assetId === id);
   const s = SETTLEMENT_TOKENS.find((x) => x.tokenId === id);
@@ -39,18 +39,20 @@ const units = (amount: string, t: TokenInfo | undefined) => (t && /^\d+$/.test(a
 /** Plain-language reason for a suggestion, computed from its params and the owner's own data (plain text, escape when rendering). */
 export function proposalReason(p: Pick<Proposal, "type" | "params">, ctx: ReasonContext): string {
   const x = p.params;
+  const amount = x.amount ?? ""; // "" is no amount: `units` then says so
   if (p.type === "convert") {
     const o = tokenInfo(ctx, x.originAsset), d = tokenInfo(ctx, x.destinationAsset);
     const held = ctx.balances.find((b) => b.tokenId === x.originAsset);
-    const usd = held && held.amount === x.amount && held.usd ? held.usd : o && /^\d+$/.test(x.amount) ? usdValue(BigInt(x.amount), o.decimals, o.price) : undefined;
-    return `Convert ${units(x.amount, o)} → ${d?.symbol ?? "a stablecoin"}${usd ? ` (≈ $${usd} reference price)` : ""}`;
+    const usd = held && held.amount === amount && held.usd ? held.usd : o && /^\d+$/.test(amount) ? usdValue(BigInt(amount), o.decimals, o.price) : undefined;
+    return `Convert ${units(amount, o)} → ${d?.symbol ?? "a stablecoin"}${usd ? ` (≈ $${usd} reference price)` : ""}`;
   }
   if (p.type === "sweep") {
     const t = tokenInfo(ctx, x.originAsset);
     const to = ctx.whitelist.find((w) => w.id === x.whitelistId)?.label ?? "your whitelisted address";
-    const keep = ctx.policy?.sweep?.tokenId === x.originAsset ? ctx.policy.sweep.keepUnits : undefined;
-    if (x.limitedByCap === "true") return `Sweep ${units(x.amount, t)} to ${to} (limited by your per-transaction cap)`;
-    return `Sweep ${units(x.amount, t)} to ${to}${keep !== undefined ? ` (keeps ${units(keep, t)})` : ""}`;
+    const sweep = ctx.policy?.sweep;
+    const keep = sweep && sweep.tokenId === x.originAsset ? sweep.keepUnits : undefined;
+    if (x.limitedByCap === "true") return `Sweep ${units(amount, t)} to ${to} (limited by your per-transaction cap)`;
+    return `Sweep ${units(amount, t)} to ${to}${keep !== undefined ? ` (keeps ${units(keep, t)})` : ""}`;
   }
   if (p.type === "pay_bill") {
     const b = ctx.bills.find((y) => y.id === x.billId);
@@ -527,7 +529,10 @@ ${s.intro ?? ""}<pre class="sign-message" id="ag-sign-message">${esc(s.challenge
     const capRows = ruleTokens()
       .map((id) => {
         const t = info(id);
-        const v = (rec: Record<string, string> | undefined) => (rec && Object.hasOwn(rec, id) && t ? formatAmount(BigInt(rec[id]), t.decimals) : "");
+        const v = (rec: Record<string, string> | undefined) => {
+          const cap = rec && Object.hasOwn(rec, id) ? rec[id] : undefined;
+          return cap !== undefined && t ? formatAmount(BigInt(cap), t.decimals) : "";
+        };
         return `<tr><th scope="row">${esc(label(id))}</th><td><input class="ag-cap-tx" data-token="${esc(id)}" inputmode="decimal" aria-label="Per-transaction limit for ${esc(label(id))}" value="${esc(v(l?.perTx))}"></td><td><input class="ag-cap-day" data-token="${esc(id)}" inputmode="decimal" aria-label="24-hour limit for ${esc(label(id))}" value="${esc(v(l?.daily))}"></td></tr>`;
       })
       .join("");

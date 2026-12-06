@@ -152,8 +152,8 @@ function checkGeneratedIntent(
   const it: unknown = list[0];
   if (!isRec(it) || Object.keys(it).some((k) => !["intent", "receiver_id", "tokens", "memo"].includes(k))) throw bad();
   if (it.intent !== "transfer" || it.receiver_id !== w.depositAddress || !isRec(it.tokens)) throw bad();
-  const tokens = Object.entries(it.tokens);
-  if (tokens.length !== 1 || tokens[0][0] !== w.originAsset || tokens[0][1] !== w.amount) throw bad();
+  const [token, ...others] = Object.entries(it.tokens);
+  if (!token || others.length > 0 || token[0] !== w.originAsset || token[1] !== w.amount) throw bad();
   if (it.memo !== undefined && typeof it.memo !== "string") throw bad();
   return deadline;
 }
@@ -399,7 +399,8 @@ function signatureFields(standard: Standard, sd: Rec): { public_key?: string; si
   } catch {
     throw bad();
   }
-  if (bytes.length !== 65 || bytes[64] > 1) throw bad();
+  const v = bytes[64];
+  if (bytes.length !== 65 || v === undefined || v > 1) throw bad();
   return { signature: sig };
 }
 

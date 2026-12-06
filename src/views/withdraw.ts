@@ -357,7 +357,8 @@ ${TERMINAL.has(w.status) ? `<button class="primary" type="button" id="wd-new">Ne
       tokens = t;
       history = h;
       loadError = "";
-      if (!balanceOf(form.origin)) form.origin = balances.length === 1 ? balances[0].tokenId : "";
+      const only = balances[0];
+      if (!balanceOf(form.origin)) form.origin = only && balances.length === 1 ? only.tokenId : "";
     } catch (e) {
       if (!alive) return;
       loadError = msg(e);
