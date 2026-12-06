@@ -3,12 +3,12 @@
 // signs in their wallet (POST /api/transfers/submit). The transfer engine re-checks balance and spending limits.
 import { COLS, evaluate, loadEvalInput, sameParams, view, type ProposalRaw } from "./agent.ts";
 import { quoteBillPayment } from "./bills.ts";
-import { HttpError } from "./http.ts";
+import { HttpError, isRec } from "./http.ts";
 import { getPolicy } from "./policy.ts";
+import type { Session as User } from "./session.ts";
 import { quoteSwap } from "./swaps.ts";
 import { quoteTransfer, type TransferDeps, type TransferQuote } from "./transfers.ts";
 
-type User = { account: string; kind: "near" | "evm" };
 export type ApproveDeps = TransferDeps & { /** Origin of the request, for the invoice pay link. */ origin: string };
 export type ApproveResult = TransferQuote | { followUp: { payUrl: string } };
 
@@ -26,7 +26,7 @@ const STALE = Symbol("stale");
  * Any failure before the quote is stored releases the proposal back to `proposed` (guarded on our claim). The stored deposit address
  * lets `runAgent` follow the transfer (SUCCESS → done; failed/refunded/unsigned for good → proposed).
  */
-export async function approveProposal(deps: ApproveDeps, user: User, id: string, body: { originAsset?: string }): Promise<ApproveResult> {
+export async function approveProposal(deps: ApproveDeps, user: User, id: string, body: unknown): Promise<ApproveResult> {
   const { db, now } = deps;
   const owner = user.account;
   if (typeof id !== "string" || !ID.test(id)) throw new HttpError(404, "Proposal not found");
@@ -61,7 +61,7 @@ export async function approveProposal(deps: ApproveDeps, user: User, id: string,
     const x = p.params;
     if (p.type === "follow_up_invoice") {
       await move("executing", "done");
-      return { followUp: { payUrl: `${deps.origin}/#/pay/${encodeURIComponent(x.publicId)}` } };
+      return { followUp: { payUrl: `${deps.origin}/#/pay/${encodeURIComponent(String(x.publicId))}` } };
     }
     if (p.type === "convert") {
       quote = await quoteSwap(deps, user, { originAsset: x.originAsset, destinationAsset: x.destinationAsset, amount: x.amount, slippageBps: 100 });
@@ -74,9 +74,9 @@ export async function approveProposal(deps: ApproveDeps, user: User, id: string,
         destinationAsset: entry.destinationAsset, recipientType: entry.recipientType, recipient: entry.recipient, slippageBps: 100,
       });
     } else {
-      const originAsset = typeof body === "object" && body !== null ? (body as { originAsset?: unknown }).originAsset : undefined;
+      const originAsset = isRec(body) ? body.originAsset : undefined;
       if (typeof originAsset !== "string" || !originAsset) throw new HttpError(400, "Choose a token from your balance.");
-      quote = await quoteBillPayment(deps, user, x.billId, { originAsset });
+      quote = await quoteBillPayment(deps, user, x.billId ?? "", { originAsset });
     }
   } catch (e) {
     if (e === STALE) {

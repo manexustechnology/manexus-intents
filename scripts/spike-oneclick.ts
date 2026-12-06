@@ -49,7 +49,7 @@ async function balance(account: string) {
       request_type: 'call_function', finality: 'final', account_id: 'intents.near',
       method_name: 'mt_batch_balance_of', args_base64: args } }),
   });
-  const j: any = await res.json();
+  const j = (await res.json()) as { error?: unknown; result: { error?: unknown; result: number[] } };
   if (j.error || j.result?.error) return { error: j.error ?? j.result.error };
   return JSON.parse(Buffer.from(j.result.result).toString());
 }

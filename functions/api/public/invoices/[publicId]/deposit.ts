@@ -6,7 +6,6 @@ import { submitDepositTx } from "../../../../../server/payments.ts";
 export const onRequestPost: PagesFunction<Env> = ({ request, env, params }) =>
   handle(async () => {
     const oneclick = oneClickFor(env);
-    const body = (await readJson(request)) as { depositAddress: string; txHash: string };
-    await submitDepositTx({ db: env.DB, oneclick, now: new Date() }, String(params.publicId), body);
+    await submitDepositTx({ db: env.DB, oneclick, now: new Date() }, String(params.publicId), await readJson(request));
     return json({ ok: true });
   });

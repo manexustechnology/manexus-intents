@@ -1,5 +1,6 @@
+import { SETTLEMENT_TOKENS } from "../shared/assets.ts";
 import type { Env } from "./env.ts";
-import { HttpError } from "./http.ts";
+import { HttpError, isRec } from "./http.ts";
 
 export type OneClickToken = {
   assetId: string;
@@ -49,8 +50,8 @@ export const SWAP_STATUSES = [
 export type SwapStatus = {
   status: (typeof SWAP_STATUSES)[number];
   updatedAt: string;
-  /** The quote 1Click executed. Absent if upstream omits it; reconciliation then decides nothing. */
-  quoteRequest?: QuoteRequest;
+  /** The quote 1Click executed, as echoed (fields unchecked). Absent if upstream omits it; reconciliation then decides nothing. */
+  quoteRequest?: { [K in keyof QuoteRequest]?: unknown };
   /** Deposit address echoed in `quoteResponse.quote`, when upstream includes it. */
   depositAddress?: string;
   amountOut?: string;
@@ -59,9 +60,8 @@ export type SwapStatus = {
   destinationTxHashes: string[];
 };
 
-type Rec = Record<string, unknown>;
 const bad = () => new HttpError(502, "NEAR Intents returned an unexpected response");
-const isRec = (v: unknown): v is Rec => typeof v === "object" && v !== null && !Array.isArray(v);
+const isSwapStatus = (v: unknown): v is SwapStatus["status"] => (SWAP_STATUSES as readonly unknown[]).includes(v);
 const str = (v: unknown): string => {
   if (typeof v !== "string" || !v) throw bad();
   return v;
@@ -73,7 +73,7 @@ const hashes = (v: unknown): string[] => {
   return v.map((h) => str(isRec(h) ? h.hash : undefined));
 };
 
-export function createOneClick(opts: { baseUrl: string; apiKey?: string; fetch: typeof fetch }) {
+export function createOneClick(opts: { baseUrl: string; apiKey?: string | undefined; fetch: typeof fetch }) {
   // Called bare: workerd's fetch throws "Illegal invocation" when called as a method of another object.
   const doFetch = opts.fetch;
   async function call(path: string, init: { method?: string; body?: unknown } = {}): Promise<unknown> {
@@ -85,7 +85,7 @@ export function createOneClick(opts: { baseUrl: string; apiKey?: string; fetch: 
       res = await doFetch(opts.baseUrl.replace(/\/$/, "") + path, {
         method: init.method ?? "GET",
         headers,
-        body: init.body === undefined ? undefined : JSON.stringify(init.body),
+        ...(init.body === undefined ? {} : { body: JSON.stringify(init.body) }),
         signal: AbortSignal.timeout(15_000),
       });
     } catch {
@@ -144,14 +144,14 @@ export function createOneClick(opts: { baseUrl: string; apiKey?: string; fetch: 
       const data = await call(`/v0/status?${qs}`);
       if (!isRec(data)) throw bad();
       const status = data.status;
-      if (!SWAP_STATUSES.includes(status as never)) throw bad();
+      if (!isSwapStatus(status)) throw bad();
       const qr = isRec(data.quoteResponse) ? data.quoteResponse.quoteRequest : undefined;
       const quote = isRec(data.quoteResponse) && isRec(data.quoteResponse.quote) ? data.quoteResponse.quote : {};
       const sd = isRec(data.swapDetails) ? data.swapDetails : {};
       return {
-        status: status as SwapStatus["status"],
+        status,
         updatedAt: str(data.updatedAt),
-        ...(isRec(qr) ? { quoteRequest: qr as unknown as QuoteRequest } : {}),
+        ...(isRec(qr) ? { quoteRequest: qr } : {}),
         ...(quote.depositAddress != null ? { depositAddress: str(quote.depositAddress) } : {}),
         ...(sd.amountOut != null ? { amountOut: str(sd.amountOut) } : {}),
         ...(sd.refundedAmount != null ? { refundedAmount: str(sd.refundedAmount) } : {}),
@@ -184,6 +184,28 @@ export function createOneClick(opts: { baseUrl: string; apiKey?: string; fetch: 
     },
   };
 }
+
+/** The part of a status worth storing, as JSON: at most 10 hashes per side, each cut to 200 characters. */
+export function trimmedStatus(s: SwapStatus): string {
+  const hs = (a: string[]) => a.slice(0, 10).map((h) => h.slice(0, 200));
+  return JSON.stringify({
+    status: s.status, updatedAt: s.updatedAt,
+    ...(s.amountOut !== undefined ? { amountOut: s.amountOut } : {}),
+    ...(s.refundedAmount !== undefined ? { refundedAmount: s.refundedAmount } : {}),
+    originTxHashes: hs(s.originTxHashes), destinationTxHashes: hs(s.destinationTxHashes),
+  });
+}
+
+/** Token details for display; settlement tokens are known even when the token list is unavailable. */
+export function tokenInfo(assetId: string, tokens: OneClickToken[]): { symbol: string; blockchain: string; decimals?: number } {
+  const t = tokens.find((x) => x.assetId === assetId);
+  if (t) return { symbol: t.symbol, blockchain: t.blockchain, decimals: t.decimals };
+  const s = SETTLEMENT_TOKENS.find((x) => x.tokenId === assetId);
+  return s ? { symbol: s.symbol, blockchain: "near", decimals: s.decimals } : { symbol: "", blockchain: "" };
+}
+
+/** The token list, or none when 1Click cannot be reached (display then falls back to `tokenInfo`). */
+export const tokensOrEmpty = (oc: { tokens(): Promise<OneClickToken[]> }) => oc.tokens().catch(() => [] as OneClickToken[]);
 
 /** The 1Click client for a request's env. Every route builds its client here. */
 export const oneClickFor = (env: Env) =>

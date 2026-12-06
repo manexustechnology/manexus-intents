@@ -8,13 +8,12 @@ import { supportedChain, validDestination, validIntentsAccount } from "../shared
 import { SETTLEMENT_TOKENS } from "../shared/assets.ts";
 import { CHALLENGE_TTL_MS, RECIPIENT, verifySignedMessage } from "./auth.ts";
 import type { Db } from "./db.ts";
-import { HttpError } from "./http.ts";
+import { HttpError, isRec, type Rec } from "./http.ts";
 import type { NearRpc } from "./near-rpc.ts";
 import type { OneClickToken } from "./oneclick.ts";
+import type { Session as User } from "./session.ts";
 import type { TransferRequest } from "./transfers.ts";
 
-type User = { account: string; kind: "near" | "evm" };
-type Rec = Record<string, unknown>;
 
 export type Policy = {
   version: 1;
@@ -43,7 +42,6 @@ const MAX_LIMIT_TOKENS = 50;
 const MAX_LABEL = 60;
 const DAY_MS = 24 * 3_600_000;
 
-const isRec = (v: unknown): v is Rec => typeof v === "object" && v !== null && !Array.isArray(v);
 const bad = (msg: string) => new HttpError(400, msg);
 const POSITIVE_UNITS = /^[1-9][0-9]{0,77}$/;
 const UNITS = /^(0|[1-9][0-9]{0,77})$/;
@@ -180,7 +178,7 @@ const purposeOf = (a: PolicyAction, hash: string) => `${a.kind}:${hash}`;
  * or NEP-413 with `nonce` as the 32-byte nonce and `recipient`); the challenge only verifies that change.
  */
 export async function policyChallenge(
-  db: Db, user: User, action: PolicyAction, now = Date.now(),
+  db: Db, user: User, action: unknown, now = Date.now(),
 ): Promise<{ nonce: string; message: string; recipient: typeof RECIPIENT; hash: string }> {
   const a = await normalizeAction(db, user, action);
   const hash = actionHash(a);
@@ -229,8 +227,8 @@ export async function getPolicy(db: Db, user: User): Promise<PolicyView> {
 }
 
 /** Replace the owner's policy with the signed one. */
-export async function savePolicy(deps: SignDeps, user: User, body: Signed & { policy?: unknown }): Promise<PolicyView> {
-  const b = (isRec(body) ? body : {}) as Signed & { policy?: unknown };
+export async function savePolicy(deps: SignDeps, user: User, body: unknown): Promise<PolicyView> {
+  const b: Signed & { policy?: unknown } = isRec(body) ? body : {};
   const a = await normalizeAction(deps.db, user, { kind: "policy", policy: b.policy });
   if (a.kind !== "policy") throw bad("Invalid policy.");
   await verifyChange(deps, user, a, b);
@@ -254,9 +252,9 @@ export async function listWhitelist(db: Db, user: User): Promise<WhitelistEntry[
 
 /** Add a signed whitelist entry. The token must be listed and the recipient valid for it (as for payees). */
 export async function addWhitelist(
-  deps: SignDeps & { oneclick: { tokens(): Promise<OneClickToken[]> } }, user: User, body: Signed & { entry?: unknown },
+  deps: SignDeps & { oneclick: { tokens(): Promise<OneClickToken[]> } }, user: User, body: unknown,
 ): Promise<WhitelistEntry> {
-  const b = (isRec(body) ? body : {}) as Signed & { entry?: unknown };
+  const b: Signed & { entry?: unknown } = isRec(body) ? body : {};
   const entry = normalizeEntry(b.entry);
   const dest = (await deps.oneclick.tokens()).find((t) => t.assetId === entry.destinationAsset);
   if (!dest) throw bad("That token is not supported.");
@@ -279,8 +277,8 @@ export async function addWhitelist(
 }
 
 /** Remove a signed whitelist entry. Refused (409) while the sweep rule sends to it. */
-export async function removeWhitelist(deps: SignDeps, user: User, body: Signed & { id?: unknown }): Promise<void> {
-  const b = (isRec(body) ? body : {}) as Signed & { id?: unknown };
+export async function removeWhitelist(deps: SignDeps, user: User, body: unknown): Promise<void> {
+  const b: Signed & { id?: unknown } = isRec(body) ? body : {};
   const a = await normalizeAction(deps.db, user, { kind: "whitelist_remove", id: b.id });
   if (a.kind !== "whitelist_remove") throw new HttpError(404, "Whitelist entry not found");
   const exists = await deps.db.prepare("SELECT id FROM whitelist WHERE id = ? AND owner = ?").bind(a.id, user.account).first<{ id: string }>();
@@ -326,6 +324,12 @@ async function spentInWindow(db: Db, owner: string, originAsset: string, now: Da
  * there). The whitelist matches on destination asset, recipient type and recipient. Payroll lines are separate
  * transfers, so each line is capped and they accumulate in the 24 h window.
  */
+/** The cap set for a token, if the owner set one. */
+function capOf(caps: Record<string, string>, tokenId: string): bigint | undefined {
+  const cap = Object.hasOwn(caps, tokenId) ? caps[tokenId] : undefined;
+  return cap === undefined ? undefined : BigInt(cap);
+}
+
 export async function enforceLimits(
   deps: { db: Db; now: Date }, user: User,
   req: Pick<TransferRequest, "kind" | "originAsset" | "destinationAsset" | "recipientType" | "recipient" | "billId">,
@@ -337,10 +341,12 @@ export async function enforceLimits(
   const row = await loadPolicy(deps.db, user.account);
   const l = row ? parsedRow(row).limits : undefined;
   if (!l) return;
-  if (!opts.dailyOnly && Object.hasOwn(l.perTx, req.originAsset) && amountLeaving > BigInt(l.perTx[req.originAsset])) throw bad(PER_TX_LIMIT);
-  if (Object.hasOwn(l.daily, req.originAsset)) {
+  const perTx = opts.dailyOnly ? undefined : capOf(l.perTx, req.originAsset);
+  if (perTx !== undefined && amountLeaving > perTx) throw bad(PER_TX_LIMIT);
+  const daily = capOf(l.daily, req.originAsset);
+  if (daily !== undefined) {
     const spent = await spentInWindow(deps.db, user.account, req.originAsset, deps.now, opts.committedOnly === true, opts.exclude ?? null);
-    if (spent + amountLeaving > BigInt(l.daily[req.originAsset])) throw bad(DAILY_LIMIT);
+    if (spent + amountLeaving > daily) throw bad(DAILY_LIMIT);
   }
   if (opts.dailyOnly || !l.whitelistOnly) return;
   if (req.kind === "bill" && typeof req.billId === "string") {

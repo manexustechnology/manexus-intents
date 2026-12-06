@@ -11,7 +11,7 @@ export function validAmount(value: string, decimals = 8): boolean {
 export function baseUnits(amount: string, decimals: number): bigint {
   if (!validAmount(amount, decimals))
     throw Error("Enter a valid positive amount.");
-  const [whole, fraction = ""] = amount.split(".");
+  const [whole = "", fraction = ""] = amount.split(".");
   return (
     BigInt(whole) * 10n ** BigInt(decimals) +
     BigInt(fraction.padEnd(decimals, "0") || "0")

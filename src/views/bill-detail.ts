@@ -1,26 +1,22 @@
+import type { Balance } from "../../server/balances.ts";
+import type { BillDetail as Detail } from "../../server/bills.ts";
+import type { OpenQuote as Quote } from "../../server/transfers.ts";
+import { USDC } from "../../shared/assets.ts";
 import { escapeHTML as esc } from "../../shared/text.ts";
 import { api, postJson } from "../api.ts";
-import { registerKey, signAndSubmit, type TransferView } from "../sign-flow.ts";
+import { registerKey, signAndSubmit } from "../sign-flow.ts";
 import { NEAR_WALLETS, walletConnected, type NearWalletId, type Session } from "../wallet/index.ts";
 import { amountLabel, billStatusBadge, dueChip, type Bill } from "./bills.ts";
-import { countdown, emptyBalanceHtml, msg } from "./transfer-ui.ts";
+import { countdown, emptyBalanceHtml, msg, POLL_MS, statusText } from "./transfer-ui.ts";
 import { chainName, explorerLinks } from "./withdraw.ts";
 
-type Detail = Bill & { transfer?: TransferView; vendorInvoiceStatus?: string; vendorOutcome?: string; extraPayment: boolean; refreshError?: string; pendingQuote?: Quote };
-type Balance = { tokenId: string; symbol: string; blockchain: string; decimals: number; amount: string; formatted: string };
-type Quote = { depositAddress: string; deadline: string; amountOutFormatted: string; intent: { standard: "nep413" | "erc191"; payload: unknown }; transfer: TransferView };
 type Step =
   | { kind: "view" }
   | { kind: "pick" }
   | { kind: "review"; quote: Quote; confirmed: boolean }
   | { kind: "register"; quote: Quote; publicKey: string; resolve: () => void; reject: (e: Error) => void };
 
-const POLL_MS = 5_000;
-const USDC = "nep141:17208628f84f5d6ad33f0da3bbbeb27ffcb398eac501a31bd6ad2011e36133a1";
-const TRANSFER_TEXT: Record<string, string> = {
-  AWAITING_SIGNATURE: "Waiting for your signature", PENDING_DEPOSIT: "Submitted", KNOWN_DEPOSIT_TX: "Processing", INCOMPLETE_DEPOSIT: "Processing",
-  PROCESSING: "Processing", SUCCESS: "Sent", REFUNDED: "Refunded to your NEAR Intents balance", FAILED: "Failed",
-};
+const TRANSFER_TEXT: Record<string, string> = { ...statusText("Sent"), AWAITING_SIGNATURE: "Waiting for your signature" };
 
 /** Where the vendor is paid: a chain address, or a Manexus/NEAR Intents account. */
 function payee(b: Bill): { network: string; address: string } {
@@ -55,7 +51,7 @@ export function mountBill(el: HTMLElement, params: Record<string, string>): () =
     }
     const b = bill;
     const p = payee(b);
-    let action = "";
+    let action: string;
     if (step.kind === "pick") action = pickHtml();
     else if (step.kind === "review") action = reviewHtml(b, step.quote, step.confirmed);
     else if (step.kind === "register") action = registerHtml(step.publicKey);
@@ -274,7 +270,7 @@ ${needsNearWallet ? `<label>Wallet<select id="bill-wallet">${NEAR_WALLETS.map((x
     error = "";
     draw();
     try {
-      await signAndSubmit<TransferView>(
+      await signAndSubmit(
         quote,
         session,
         (st) => {

@@ -4,6 +4,19 @@ import { ICONS } from "../icons.ts";
 
 export const msg = (e: unknown) => (e instanceof Error ? e.message : "Something went wrong.");
 
+/** Transfer statuses that will not change any more. */
+export const TERMINAL = new Set(["SUCCESS", "REFUNDED", "FAILED"]);
+/** How often a view asks the server about a transfer in flight. */
+export const POLL_MS = 5_000;
+/** Most tokens a picker lists at once; the search box narrows the rest. */
+export const MAX_OPTIONS = 100;
+
+/** What each transfer status is called on a page; `success` words a finished one ("Sent", "Swapped", "Done"). */
+export const statusText = (success: string): Record<string, string> => ({
+  AWAITING_SIGNATURE: "Not submitted", PENDING_DEPOSIT: "Submitted", KNOWN_DEPOSIT_TX: "Processing", INCOMPLETE_DEPOSIT: "Processing",
+  PROCESSING: "Processing", SUCCESS: success, REFUNDED: "Refunded to your NEAR Intents balance", FAILED: "Failed",
+});
+
 /** Where the money starts and ends, e.g. USDC on Arbitrum → USDC in NEAR Intents. */
 export function routeHtml(steps: { symbol: string; where: string }[]): string {
   const label = steps.map((x) => `${x.symbol} on ${x.where}`).join(", then ");

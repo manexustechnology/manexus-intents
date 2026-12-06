@@ -9,6 +9,10 @@ export class HttpError extends Error {
   }
 }
 
+export type Rec = Record<string, unknown>;
+/** A plain JSON object: not null, not an array. */
+export const isRec = (v: unknown): v is Rec => typeof v === "object" && v !== null && !Array.isArray(v);
+
 export function json(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), {
     status,

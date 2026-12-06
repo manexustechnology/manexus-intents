@@ -4,7 +4,7 @@ import { formatAmount } from "../shared/units.ts";
 import type { Db } from "./db.ts";
 import { HttpError } from "./http.ts";
 import { getInvoice, getInvoiceByPublicId } from "./invoices.ts";
-import type { OneClickToken, SwapStatus, createOneClick } from "./oneclick.ts";
+import { tokensOrEmpty, trimmedStatus, type OneClickToken, type SwapStatus, type createOneClick } from "./oneclick.ts";
 import { listAttempts, toAttemptView, type AttemptRow, type Outcome, type PaymentAttemptView } from "./payments.ts";
 
 export type Decision = { status: SwapStatus["status"]; outcome?: Outcome; amountOut?: string };
@@ -61,18 +61,6 @@ async function loadInvoice(db: Db, id: string): Promise<InvoiceRow> {
   return getInvoice(db, r.owner, id);
 }
 
-function trimmed(s: SwapStatus): string {
-  const hs = (a: string[]) => a.slice(0, 10).map((h) => h.slice(0, 200));
-  return JSON.stringify({
-    status: s.status,
-    updatedAt: s.updatedAt,
-    ...(s.amountOut !== undefined ? { amountOut: s.amountOut } : {}),
-    ...(s.refundedAmount !== undefined ? { refundedAmount: s.refundedAmount } : {}),
-    originTxHashes: hs(s.originTxHashes),
-    destinationTxHashes: hs(s.destinationTxHashes),
-  });
-}
-
 function needsRefresh(a: AttemptRow, now: Date): boolean {
   if (a.outcome) return false;
   if (now.getTime() - new Date(a.updatedAt).getTime() < THROTTLE_MS) return false;
@@ -124,7 +112,7 @@ export async function refreshInvoice(deps: ReconcileDeps, invoiceId: string): Pr
     // Never overwrite an outcome another refresh already recorded.
     await db
       .prepare("UPDATE payment_attempts SET status=?, outcome=?, amount_out=?, upstream=?, updated_at=? WHERE deposit_address=? AND outcome IS NULL")
-      .bind(d.status, d.outcome ?? null, d.outcome === "mismatch" && d.amountOut === undefined ? null : (d.amountOut ?? a.amountOut ?? null), trimmed(s), at, a.depositAddress)
+      .bind(d.status, d.outcome ?? null, d.outcome === "mismatch" && d.amountOut === undefined ? null : (d.amountOut ?? a.amountOut ?? null), trimmedStatus(s), at, a.depositAddress)
       .run();
   }
   if (firstError !== undefined) throw firstError;
@@ -172,8 +160,6 @@ async function refreshSoft(deps: ReconcileDeps, invoiceId: string): Promise<stri
     throw e;
   }
 }
-
-const tokensOrEmpty = (oc: OneClick) => oc.tokens().catch(() => [] as OneClickToken[]);
 
 export async function publicStatus(deps: ReconcileDeps, publicId: string): Promise<StatusResult<PublicAttemptView>> {
   const inv = await getInvoiceByPublicId(deps.db, publicId);

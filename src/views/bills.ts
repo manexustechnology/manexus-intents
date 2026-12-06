@@ -1,24 +1,20 @@
+import type { BillStatus, BillView as Bill } from "../../server/bills.ts";
+import type { OneClickToken as Token } from "../../server/oneclick.ts";
 import { supportedChain } from "../../shared/address.ts";
 import { escapeHTML as esc } from "../../shared/text.ts";
 import { validAmount } from "../../shared/units.ts";
 import { api, postJson } from "../api.ts";
-import { msg } from "./transfer-ui.ts";
+import { MAX_OPTIONS, msg } from "./transfer-ui.ts";
 import { chainName } from "./withdraw.ts";
 
-export type BillStatus = "scheduled" | "paying" | "paid" | "cancelled";
-export type Bill = {
-  id: string; vendor: string; reference: string; dueDate: string; destinationAsset: string; recipientType: "DESTINATION_CHAIN" | "INTENTS";
-  recipient: string; amount: string; amountFormatted: string; symbol: string; blockchain: string; decimals?: number; source: "manual" | "manexus";
-  vendorPublicId?: string; status: BillStatus; depositAddress?: string; overdue: boolean; createdAt: string; updatedAt: string;
-};
+export type { Bill, BillStatus };
+
 type Draft = {
   vendor: string; reference: string; dueDate: string; destinationAsset: string; recipient: string; amount: string; amountFormatted: string; symbol: string; vendorPublicId: string;
 };
-type Token = { assetId: string; symbol: string; blockchain: string; decimals: number };
 
 export const BILL_STATUS_LABEL: Record<BillStatus, string> = { scheduled: "Scheduled", paying: "Paying", paid: "Paid", cancelled: "Cancelled" };
 const SECTIONS: BillStatus[] = ["scheduled", "paying", "paid", "cancelled"];
-const MAX_OPTIONS = 100;
 const DAY_MS = 86_400_000;
 
 /** Whole UTC days from `now` until `dueDate` (negative once past). */

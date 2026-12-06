@@ -16,60 +16,45 @@ import { mountWithdraw } from "./views/withdraw.ts";
 import { disconnectWallet, type Session } from "./wallet/index.ts";
 import { ICONS } from "./icons.ts";
 
-export type Mount = (el: HTMLElement, params: Record<string, string>) => () => void;
+type Mount = (el: HTMLElement, params: Record<string, string>) => () => void;
 
-type Route = { name: string; params: Record<string, string>; public: boolean; nav: string; title: string };
+type Route = { mount: Mount; params: Record<string, string>; public: boolean; nav: string; title: string };
+/** What the shell needs to know about the page it frames. */
+type Shown = Pick<Route, "nav" | "title">;
 
-const views = new Map<string, Mount>();
-export function registerView(name: string, mount: Mount): void {
-  views.set(name, mount);
-}
-
-const ROUTES: { pattern: RegExp; name: string; keys: string[]; public?: boolean; nav: string; title: string }[] = [
-  { pattern: /^\/?$/, name: "home", keys: [], nav: "home", title: "Home" },
-  { pattern: /^\/invoices\/?$/, name: "invoices", keys: [], nav: "invoices", title: "Invoices" },
-  { pattern: /^\/invoices\/([^/]+)\/?$/, name: "invoice", keys: ["id"], nav: "invoices", title: "Invoice" },
-  { pattern: /^\/bills\/?$/, name: "bills", keys: [], nav: "bills", title: "Bills" },
-  { pattern: /^\/bills\/new\/?$/, name: "bill-new", keys: [], nav: "bills", title: "New bill" },
-  { pattern: /^\/bills\/([^/]+)\/?$/, name: "bill", keys: ["id"], nav: "bills", title: "Bill" },
-  { pattern: /^\/payroll\/?$/, name: "payroll", keys: [], nav: "payroll", title: "Payroll" },
-  { pattern: /^\/payroll\/([^/]+)\/?$/, name: "payroll-batch", keys: ["id"], nav: "payroll", title: "Payout" },
-  { pattern: /^\/swap\/?$/, name: "swap", keys: [], nav: "swap", title: "Swap" },
-  { pattern: /^\/withdraw\/?$/, name: "withdraw", keys: [], nav: "withdraw", title: "Withdraw" },
-  { pattern: /^\/agent\/?$/, name: "agent", keys: [], nav: "agent", title: "Agent" },
-  { pattern: /^\/pay\/([^/]+)\/?$/, name: "pay", keys: ["publicId"], public: true, nav: "", title: "Pay invoice" },
+const ROUTES: { pattern: RegExp; mount: Mount; keys: string[]; public?: boolean; nav: string; title: string }[] = [
+  { pattern: /^\/?$/, mount: mountHome, keys: [], nav: "home", title: "Home" },
+  { pattern: /^\/invoices\/?$/, mount: mountInvoices, keys: [], nav: "invoices", title: "Invoices" },
+  { pattern: /^\/invoices\/([^/]+)\/?$/, mount: mountInvoice, keys: ["id"], nav: "invoices", title: "Invoice" },
+  { pattern: /^\/bills\/?$/, mount: mountBills, keys: [], nav: "bills", title: "Bills" },
+  { pattern: /^\/bills\/new\/?$/, mount: mountNewBill, keys: [], nav: "bills", title: "New bill" },
+  { pattern: /^\/bills\/([^/]+)\/?$/, mount: mountBill, keys: ["id"], nav: "bills", title: "Bill" },
+  { pattern: /^\/payroll\/?$/, mount: mountPayroll, keys: [], nav: "payroll", title: "Payroll" },
+  { pattern: /^\/payroll\/([^/]+)\/?$/, mount: mountPayrollBatch, keys: ["id"], nav: "payroll", title: "Payout" },
+  { pattern: /^\/swap\/?$/, mount: mountSwap, keys: [], nav: "swap", title: "Swap" },
+  { pattern: /^\/withdraw\/?$/, mount: mountWithdraw, keys: [], nav: "withdraw", title: "Withdraw" },
+  { pattern: /^\/agent\/?$/, mount: mountAgent, keys: [], nav: "agent", title: "Agent" },
+  { pattern: /^\/pay\/([^/]+)\/?$/, mount: mountPay, keys: ["publicId"], public: true, nav: "", title: "Pay invoice" },
 ];
 
-export function parseRoute(hash: string): Route | null {
+function parseRoute(hash: string): Route | null {
   const path = hash.replace(/^#/, "") || "/";
   for (const r of ROUTES) {
     const m = r.pattern.exec(path);
     if (!m) continue;
     const params: Record<string, string> = {};
     r.keys.forEach((k, i) => {
+      const raw = m[i + 1] ?? "";
       try {
-        params[k] = decodeURIComponent(m[i + 1]);
+        params[k] = decodeURIComponent(raw);
       } catch {
-        params[k] = m[i + 1];
+        params[k] = raw;
       }
     });
-    return { name: r.name, params, public: !!r.public, nav: r.nav, title: r.title };
+    return { mount: r.mount, params, public: !!r.public, nav: r.nav, title: r.title };
   }
   return null;
 }
-
-registerView("home", mountHome);
-registerView("invoices", mountInvoices);
-registerView("invoice", mountInvoice);
-registerView("bills", mountBills);
-registerView("bill-new", mountNewBill);
-registerView("bill", mountBill);
-registerView("payroll", mountPayroll);
-registerView("payroll-batch", mountPayrollBatch);
-registerView("swap", mountSwap);
-registerView("withdraw", mountWithdraw);
-registerView("agent", mountAgent);
-registerView("pay", mountPay);
 
 // Desktop sidebar lists every entry. The mobile bottom bar shows the primary ones plus "More",
 // which opens the rest (Payroll, Withdraw, Agent) and Sign out.
@@ -97,9 +82,9 @@ function shortAccount(a: string): string {
 const brand = `<a class="brand" href="#/" aria-label="Manexus home"><span class="brandmark">m</span>manexus<span class="dot">.</span></a>`;
 const footer = `<footer><span>Non-custodial: Manexus never holds your keys or funds.</span><span>Powered by NEAR Intents</span></footer>`;
 
-const current = (route: Route, id: string) => (route.nav === id ? ' aria-current="page"' : "");
+const current = (route: Shown, id: string) => (route.nav === id ? ' aria-current="page"' : "");
 
-function navHtml(route: Route): string {
+function navHtml(route: Shown): string {
   const links = NAV.map(
     ([id, href, icon, label]) =>
       `<a href="${href}" class="nav ${route.nav === id ? "active" : ""} ${MOBILE_PRIMARY.has(id) ? "" : "nav-secondary"}"${current(route, id)}><span aria-hidden="true">${icon}</span>${esc(label)}</a>`,
@@ -141,7 +126,7 @@ function wireMore(): void {
   };
 }
 
-function shell(route: Route, s: Session): HTMLElement {
+function shell(route: Shown, s: Session): HTMLElement {
   app.className = "";
   app.innerHTML = `<aside>${brand}<span class="workspace">YOUR BUSINESS</span><nav aria-label="Main navigation">${navHtml(route)}</nav><div class="sidebottom"><div class="network"><i></i> Powered by NEAR Intents</div><p>Manexus · v0.1</p></div></aside><div class="page"><header><span class="crumb">Workspace <span>/</span> ${esc(route.title)}</span><div class="header-right"><span class="account-chip" title="${esc(s.account)}"><span class="kind">${s.kind === "near" ? "NEAR" : "EVM"}</span><span class="account-id">${esc(shortAccount(s.account))}</span></span><button class="textbutton" id="sign-out">Sign out</button></div></header><main id="content"></main>${footer}</div>`;
   app.querySelector<HTMLButtonElement>("#sign-out")!.onclick = signOut;
@@ -162,12 +147,12 @@ function render(): void {
   unmount = () => {};
   const route = parseRoute(location.hash);
   if (!route) {
-    const el = session ? shell({ name: "", params: {}, public: false, nav: "", title: "Not found" }, session) : bare("Not found");
+    const el = session ? shell({ nav: "", title: "Not found" }, session) : bare("Not found");
     el.innerHTML = `<div class="heading"><div><h1>Page not found</h1><p class="muted"><a href="#/">Go to home</a></p></div></div>`;
     return;
   }
   if (route.public) {
-    unmount = views.get(route.name)!(bare(route.title), route.params);
+    unmount = route.mount(bare(route.title), route.params);
     return;
   }
   if (session === undefined) {
@@ -186,7 +171,7 @@ function render(): void {
     );
     return;
   }
-  unmount = views.get(route.name)!(shell(route, session), route.params);
+  unmount = route.mount(shell(route, session), route.params);
 }
 
 async function signOut(): Promise<void> {

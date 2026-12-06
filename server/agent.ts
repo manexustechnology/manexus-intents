@@ -14,10 +14,10 @@ import { HttpError } from "./http.ts";
 import { listIssuedInvoices } from "./invoices.ts";
 import type { NearRpc } from "./near-rpc.ts";
 import type { OneClickToken } from "./oneclick.ts";
+import type { Session as User } from "./session.ts";
 import { peekRow, refreshRow, unsignedForGoodRow, type TransferDeps, type TransferRow } from "./transfers.ts";
 import type { InvoiceRow } from "../shared/invoice.ts";
 
-type User = { account: string; kind: "near" | "evm" };
 export type ProposalType = "convert" | "sweep" | "pay_bill" | "follow_up_invoice";
 export type ProposalStatus = "proposed" | "executing" | "done" | "dismissed" | "expired";
 export type ProposalDraft = { type: ProposalType; dedupKey: string; params: Record<string, string>; expiresAt: string };
@@ -47,7 +47,9 @@ const ID = /^[A-Za-z0-9_-]{1,100}$/;
 /** "12.34" -> 1234n. Anything that is not a plain two-decimal-or-fewer dollar string is not comparable (undefined). */
 function usdCents(s: string | undefined): bigint | undefined {
   const m = s === undefined ? null : /^(\d{1,30})(?:\.(\d{1,2}))?$/.exec(s);
-  return m ? BigInt(m[1]) * 100n + BigInt((m[2] ?? "").padEnd(2, "0") || "0") : undefined;
+  if (!m) return undefined;
+  const [, dollars = "", cents = ""] = m;
+  return BigInt(dollars) * 100n + BigInt(cents.padEnd(2, "0") || "0");
 }
 const isUnits = (s: string) => /^\d{1,78}$/.test(s);
 /** UTC midnight of a YYYY-MM-DD date, or NaN. */
@@ -176,7 +178,7 @@ export async function loadEvalInput(
       .prepare("SELECT params FROM agent_proposals WHERE owner = ? AND status = 'executing' AND type IN ('convert','sweep') AND id != ? LIMIT 50")
       .bind(owner, need.excludeId ?? "")
       .all<{ params: string }>();
-    busyTokens = new Set(results.map((r) => (JSON.parse(r.params) as Record<string, string>).originAsset));
+    busyTokens = new Set(results.map((r) => (JSON.parse(r.params) as { originAsset: string }).originAsset));
   }
   return { now, policy, balances, bills, invoices, whitelist, busyTokens };
 }

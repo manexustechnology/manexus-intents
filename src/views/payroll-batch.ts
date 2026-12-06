@@ -2,23 +2,15 @@
 // line n → sign in the wallet → submit → next, so at most one unsigned quote is open per run. The run
 // stops on the first error (wallet rejection, rate limit, …); lines already sent are never sent again,
 // and a line whose quote is still open is resumed instead of re-quoted.
+import type { BatchLine as Line, BatchView as View, LineState } from "../../server/payroll.ts";
+import type { OpenQuote as Quote } from "../../server/transfers.ts";
 import { escapeHTML as esc } from "../../shared/text.ts";
 import { api, postJson } from "../api.ts";
-import { registerKey, signAndSubmit, type TransferView } from "../sign-flow.ts";
+import { registerKey, signAndSubmit } from "../sign-flow.ts";
 import { NEAR_WALLETS, walletConnected, type NearWalletId, type Session } from "../wallet/index.ts";
 import { networkLabel } from "./payroll.ts";
-import { msg } from "./transfer-ui.ts";
+import { msg, POLL_MS } from "./transfer-ui.ts";
 
-type LineState = "unsent" | "awaiting" | "expired" | "checking" | "processing" | "sent" | "failed" | "refunded";
-type Quote = { depositAddress: string; deadline: string; intent: { standard: "nep413" | "erc191"; payload: unknown }; transfer: TransferView };
-type Line = {
-  n: number; name: string; recipientType: "DESTINATION_CHAIN" | "INTENTS"; recipient: string; symbol: string; blockchain: string; amountFormatted: string;
-  transfer?: TransferView; state: LineState; canQuote: boolean; pendingQuote?: Quote;
-};
-type View = {
-  batch: { id: string; title: string; originAsset: string; originSymbol: string; createdAt: string };
-  lines: Line[]; summary: { sent: number; processing: number; awaiting: number; failed: number; total: number }; refreshError?: string;
-};
 type Target = "all" | "next" | number;
 type Step =
   | { kind: "view" }
@@ -26,7 +18,6 @@ type Step =
   | { kind: "running"; text: string }
   | { kind: "register"; publicKey: string; resolve: () => void; reject: (e: Error) => void };
 
-const POLL_MS = 5_000;
 const STATE_LABEL: Record<LineState, string> = {
   unsent: "Not sent", awaiting: "Waiting for signature", expired: "Quote expired", checking: "Checking with NEAR Intents",
   processing: "Processing", sent: "Sent", failed: "Failed", refunded: "Refunded",
@@ -203,7 +194,7 @@ ${needsNearWallet ? `<label>Wallet<select id="batch-wallet">${NEAR_WALLETS.map((
         }
         if (!alive) return;
         const s = session;
-        await signAndSubmit<TransferView>(
+        await signAndSubmit(
           quote,
           s,
           (st) => {

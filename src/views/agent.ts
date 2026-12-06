@@ -1,6 +1,11 @@
 // Treasury agent: an inbox of suggestions computed by the server from the owner's rules, the rules editor and
 // the recipient whitelist. The agent never moves funds: approving a suggestion requests a quote that the owner
 // reviews and signs in their wallet, and every rule or whitelist change is signed as a message.
+import type { Proposal } from "../../server/agent.ts";
+import type { Balance } from "../../server/balances.ts";
+import type { OneClickToken as Token } from "../../server/oneclick.ts";
+import type { Policy, WhitelistEntry } from "../../server/policy.ts";
+import type { OpenQuote as Quote } from "../../server/transfers.ts";
 import { SETTLEMENT_TOKENS } from "../../shared/assets.ts";
 import { mergeDraft, policyChanges } from "../../shared/policy-diff.ts";
 import { escapeHTML as esc } from "../../shared/text.ts";
@@ -10,33 +15,18 @@ import { registerKey, signAndSubmit, type TransferView } from "../sign-flow.ts";
 import { signPolicyChallenge, type PolicyChallenge, type Session } from "../wallet/index.ts";
 import { daysUntil, type Bill } from "./bills.ts";
 import { usdValue } from "./swap.ts";
-import { countdown, msg } from "./transfer-ui.ts";
+import { countdown, MAX_OPTIONS, msg, POLL_MS, statusText, TERMINAL } from "./transfer-ui.ts";
 import { chainName } from "./withdraw.ts";
 
-export type Proposal = {
-  id: string; type: "convert" | "sweep" | "pay_bill" | "follow_up_invoice"; dedupKey: string; params: Record<string, string>;
-  status: "proposed" | "executing" | "done" | "dismissed" | "expired"; depositAddress?: string; createdAt: string; updatedAt: string; expiresAt: string;
-};
-export type Policy = {
-  version: 1;
-  convert?: { enabled: boolean; targetTokenId: string; minUsdCents: number };
-  sweep?: { enabled: boolean; tokenId: string; thresholdUnits: string; keepUnits: string; whitelistId: string };
-  limits?: { perTx: Record<string, string>; daily: Record<string, string>; whitelistOnly: boolean };
-  reminders?: { billDueDays: number; invoiceOverdueDays: number };
-};
-export type WhitelistEntry = { id: string; label: string; destinationAsset: string; recipientType: "DESTINATION_CHAIN" | "INTENTS"; recipient: string; createdAt: string };
-type Balance = { tokenId: string; symbol: string; blockchain: string; decimals: number; amount: string; formatted: string; usd?: string };
-type Token = { assetId: string; symbol: string; blockchain: string; decimals: number; price?: number };
 type InvoiceLite = { id: string; publicId: string; status: string; data: { number: string; client: string; dueDate: string } };
-type Quote = { depositAddress: string; deadline: string; amountOutFormatted: string; intent: { standard: "nep413" | "erc191"; payload: unknown }; transfer: TransferView };
 
 export type ReasonContext = {
   balances: Balance[]; tokens: Token[]; bills: Pick<Bill, "id" | "vendor" | "reference" | "dueDate" | "amountFormatted" | "symbol">[];
   invoices: InvoiceLite[]; whitelist: WhitelistEntry[]; policy: Policy | null; now?: Date;
 };
 
-type TokenInfo = { symbol: string; decimals: number; price?: number };
-function tokenInfo(ctx: Pick<ReasonContext, "balances" | "tokens">, id: string): TokenInfo | undefined {
+type TokenInfo = { symbol: string; decimals: number; price?: number | undefined };
+function tokenInfo(ctx: Pick<ReasonContext, "balances" | "tokens">, id: string | undefined): TokenInfo | undefined {
   const b = ctx.balances.find((x) => x.tokenId === id);
   const t = ctx.tokens.find((x) => x.assetId === id);
   const s = SETTLEMENT_TOKENS.find((x) => x.tokenId === id);
@@ -49,18 +39,20 @@ const units = (amount: string, t: TokenInfo | undefined) => (t && /^\d+$/.test(a
 /** Plain-language reason for a suggestion, computed from its params and the owner's own data (plain text, escape when rendering). */
 export function proposalReason(p: Pick<Proposal, "type" | "params">, ctx: ReasonContext): string {
   const x = p.params;
+  const amount = x.amount ?? ""; // "" is no amount: `units` then says so
   if (p.type === "convert") {
     const o = tokenInfo(ctx, x.originAsset), d = tokenInfo(ctx, x.destinationAsset);
     const held = ctx.balances.find((b) => b.tokenId === x.originAsset);
-    const usd = held && held.amount === x.amount && held.usd ? held.usd : o && /^\d+$/.test(x.amount) ? usdValue(BigInt(x.amount), o.decimals, o.price) : undefined;
-    return `Convert ${units(x.amount, o)} → ${d?.symbol ?? "a stablecoin"}${usd ? ` (≈ $${usd} reference price)` : ""}`;
+    const usd = held && held.amount === amount && held.usd ? held.usd : o && /^\d+$/.test(amount) ? usdValue(BigInt(amount), o.decimals, o.price) : undefined;
+    return `Convert ${units(amount, o)} → ${d?.symbol ?? "a stablecoin"}${usd ? ` (≈ $${usd} reference price)` : ""}`;
   }
   if (p.type === "sweep") {
     const t = tokenInfo(ctx, x.originAsset);
     const to = ctx.whitelist.find((w) => w.id === x.whitelistId)?.label ?? "your whitelisted address";
-    const keep = ctx.policy?.sweep?.tokenId === x.originAsset ? ctx.policy.sweep.keepUnits : undefined;
-    if (x.limitedByCap === "true") return `Sweep ${units(x.amount, t)} to ${to} (limited by your per-transaction cap)`;
-    return `Sweep ${units(x.amount, t)} to ${to}${keep !== undefined ? ` (keeps ${units(keep, t)})` : ""}`;
+    const sweep = ctx.policy?.sweep;
+    const keep = sweep && sweep.tokenId === x.originAsset ? sweep.keepUnits : undefined;
+    if (x.limitedByCap === "true") return `Sweep ${units(amount, t)} to ${to} (limited by your per-transaction cap)`;
+    return `Sweep ${units(amount, t)} to ${to}${keep !== undefined ? ` (keeps ${units(keep, t)})` : ""}`;
   }
   if (p.type === "pay_bill") {
     const b = ctx.bills.find((y) => y.id === x.billId);
@@ -79,13 +71,7 @@ export function dollarsToCents(s: string): number | undefined {
 }
 const centsToDollars = (c: number) => `${Math.floor(c / 100)}.${String(c % 100).padStart(2, "0")}`;
 
-const STATUS_TEXT: Record<string, string> = {
-  AWAITING_SIGNATURE: "Not submitted", PENDING_DEPOSIT: "Submitted", KNOWN_DEPOSIT_TX: "Processing", INCOMPLETE_DEPOSIT: "Processing",
-  PROCESSING: "Processing", SUCCESS: "Done", REFUNDED: "Refunded to your NEAR Intents balance", FAILED: "Failed",
-};
-const TERMINAL = new Set(["SUCCESS", "REFUNDED", "FAILED"]);
-const POLL_MS = 5_000;
-const MAX_OPTIONS = 100;
+const STATUS_TEXT = statusText("Done");
 
 type Flow =
   | { kind: "none" }
@@ -214,12 +200,6 @@ ${t.refreshError ? `<p class="error" role="alert">${esc(t.refreshError)}</p>` : 
 <p><code id="ag-pay-url">${esc(payUrl)}</code></p><div class="invoice-actions"><button class="textbutton" type="button" id="ag-copy">Copy link</button><button class="secondary" type="button" id="ag-done">Back to inbox</button></div></div>`;
   }
 
-  function setInboxError(e: string) {
-    inboxError = e;
-    const n = q("#ag-flow-error") ?? q("#ag-inbox-error");
-    if (n) n.textContent = e;
-  }
-
   function wireInbox() {
     const byId = (id: string | undefined) => proposals.find((p) => p.id === id);
     el.querySelectorAll<HTMLButtonElement>(".ag-approve").forEach((b) => (b.onclick = () => { const p = byId(b.dataset.proposal); if (p) void approve(p); }));
@@ -317,7 +297,7 @@ ${t.refreshError ? `<p class="error" role="alert">${esc(t.refreshError)}</p>` : 
     inboxError = "";
     drawInbox();
     try {
-      const t = await signAndSubmit<TransferView>(
+      const t = await signAndSubmit(
         quote, session,
         (st) => {
           if (st === "key" || !alive) return;
@@ -524,7 +504,7 @@ ${s.intro ?? ""}<pre class="sign-message" id="ag-sign-message">${esc(s.challenge
 
   async function loadAi() {
     try {
-      aiConfigured = (await api<{ configured: boolean }>("/api/agent/ai-status")).configured === true;
+      aiConfigured = (await api<{ configured: unknown }>("/api/agent/ai-status")).configured === true;
     } catch {
       aiConfigured = false;
     }
@@ -549,7 +529,10 @@ ${s.intro ?? ""}<pre class="sign-message" id="ag-sign-message">${esc(s.challenge
     const capRows = ruleTokens()
       .map((id) => {
         const t = info(id);
-        const v = (rec: Record<string, string> | undefined) => (rec && Object.hasOwn(rec, id) && t ? formatAmount(BigInt(rec[id]), t.decimals) : "");
+        const v = (rec: Record<string, string> | undefined) => {
+          const cap = rec && Object.hasOwn(rec, id) ? rec[id] : undefined;
+          return cap !== undefined && t ? formatAmount(BigInt(cap), t.decimals) : "";
+        };
         return `<tr><th scope="row">${esc(label(id))}</th><td><input class="ag-cap-tx" data-token="${esc(id)}" inputmode="decimal" aria-label="Per-transaction limit for ${esc(label(id))}" value="${esc(v(l?.perTx))}"></td><td><input class="ag-cap-day" data-token="${esc(id)}" inputmode="decimal" aria-label="24-hour limit for ${esc(label(id))}" value="${esc(v(l?.daily))}"></td></tr>`;
       })
       .join("");

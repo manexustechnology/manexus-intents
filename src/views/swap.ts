@@ -1,14 +1,14 @@
+import type { Balance } from "../../server/balances.ts";
+import type { OneClickToken as Token } from "../../server/oneclick.ts";
+import type { OpenQuote as Quote } from "../../server/transfers.ts";
 import { escapeHTML as esc } from "../../shared/text.ts";
 import { baseUnits } from "../../shared/units.ts";
 import { api, postJson } from "../api.ts";
 import { registerKey, signAndSubmit, type TransferView } from "../sign-flow.ts";
 import { NEAR_WALLETS, walletConnected, type NearWalletId, type Session } from "../wallet/index.ts";
-import { countdown, emptyBalanceHtml, msg, routeHtml } from "./transfer-ui.ts";
+import { countdown, emptyBalanceHtml, MAX_OPTIONS, msg, POLL_MS, routeHtml, statusText, TERMINAL } from "./transfer-ui.ts";
 import { chainName } from "./withdraw.ts";
 
-type Balance = { tokenId: string; symbol: string; blockchain: string; decimals: number; amount: string; formatted: string };
-type Token = { assetId: string; symbol: string; blockchain: string; decimals: number; price?: number };
-type Quote = { depositAddress: string; deadline: string; amountOutFormatted: string; intent: { standard: "nep413" | "erc191"; payload: unknown }; transfer: TransferView };
 type Step =
   | { kind: "form" }
   | { kind: "review"; quote: Quote }
@@ -16,9 +16,6 @@ type Step =
   | { kind: "track"; t: TransferView };
 
 const SLIPPAGES = [[50, "0.5 %"], [100, "1 %"], [300, "3 %"]] as const;
-const TERMINAL = new Set(["SUCCESS", "REFUNDED", "FAILED"]);
-const POLL_MS = 5_000;
-const MAX_OPTIONS = 100;
 const tokenLabel = (t: { symbol: string; blockchain: string }) => `${t.symbol} · ${chainName(t.blockchain)}`;
 
 /** `amountOut` per 1 unit of the origin token, from base units, with 6 fractional digits (truncated). */
@@ -38,10 +35,7 @@ export function usdValue(units: bigint, decimals: number, price: number | undefi
   return `${cents / 100n}.${(cents % 100n).toString().padStart(2, "0")}`;
 }
 
-const STATUS_TEXT: Record<string, string> = {
-  AWAITING_SIGNATURE: "Not submitted", PENDING_DEPOSIT: "Submitted", KNOWN_DEPOSIT_TX: "Processing", INCOMPLETE_DEPOSIT: "Processing",
-  PROCESSING: "Processing", SUCCESS: "Swapped", REFUNDED: "Refunded to your NEAR Intents balance", FAILED: "Failed",
-};
+const STATUS_TEXT = statusText("Swapped");
 
 export function mountSwap(el: HTMLElement): () => void {
   let alive = true;
@@ -283,7 +277,7 @@ ${TERMINAL.has(t.status) ? `<button class="primary" type="button" id="sw-new">Ne
     error = "";
     draw();
     try {
-      const t = await signAndSubmit<TransferView>(
+      const t = await signAndSubmit(
         quote,
         session,
         (st) => {
@@ -342,7 +336,8 @@ ${TERMINAL.has(t.status) ? `<button class="primary" type="button" id="sw-new">Ne
       balances = b;
       tokens = t;
       loadError = "";
-      if (!balanceOf(form.origin)) form.origin = balances.length === 1 ? balances[0].tokenId : "";
+      const only = balances[0];
+      if (!balanceOf(form.origin)) form.origin = only && balances.length === 1 ? only.tokenId : "";
     } catch (e) {
       if (!alive) return;
       loadError = msg(e);

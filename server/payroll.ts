@@ -4,13 +4,13 @@
 // exactly the line amount and the owner signs every line in their wallet. Line and batch status are
 // derived from the line's latest transfer; a line is never quoted again once it may have moved funds.
 import { supportedChain, validDestination, validIntentsAccount } from "../shared/address.ts";
-import { SETTLEMENT_TOKENS } from "../shared/assets.ts";
 import { MAX_PAYROLL_LINES, parsePayrollCsv, payeeNameError, recipientKey, type LineError } from "../shared/csv.ts";
 import { baseUnits, formatAmount } from "../shared/units.ts";
 import { getBalances } from "./balances.ts";
 import type { Db } from "./db.ts";
-import { HttpError } from "./http.ts";
-import type { OneClickToken, createOneClick } from "./oneclick.ts";
+import { HttpError, isRec, type Rec } from "./http.ts";
+import { tokenInfo, tokensOrEmpty, type OneClickToken, type createOneClick } from "./oneclick.ts";
+import type { Session as User } from "./session.ts";
 import {
   lastChecked,
   openQuoteRow,
@@ -28,8 +28,6 @@ import {
   type TransferView,
 } from "./transfers.ts";
 
-type User = { account: string; kind: "near" | "evm" };
-type Rec = Record<string, unknown>;
 type Tokens = { oneclick: Pick<ReturnType<typeof createOneClick>, "tokens"> };
 
 export type Payee = {
@@ -71,17 +69,9 @@ const LINE_SLIPPAGE_BPS = 100;
 const REFRESH_PER_VIEW = 10;
 const REFRESH_CONCURRENCY = 5;
 
-const isRec = (v: unknown): v is Rec => typeof v === "object" && v !== null && !Array.isArray(v);
 const batchNotFound = () => new HttpError(404, "Batch not found");
 const invalidLines = (lineErrors: LineError[]) => new HttpError(400, "Fix the highlighted lines.", { lineErrors });
 
-function tokenInfo(assetId: string, tokens: OneClickToken[]): { symbol: string; blockchain: string; decimals?: number } {
-  const t = tokens.find((x) => x.assetId === assetId);
-  if (t) return { symbol: t.symbol, blockchain: t.blockchain, decimals: t.decimals };
-  const s = SETTLEMENT_TOKENS.find((x) => x.tokenId === assetId);
-  return s ? { symbol: s.symbol, blockchain: "near", decimals: s.decimals } : { symbol: "", blockchain: "" };
-}
-const listedTokens = (deps: Tokens) => deps.oneclick.tokens().catch(() => [] as OneClickToken[]);
 
 /** Why this recipient cannot be paid `dest`, or null. INTENTS recipients may not be the owner's own account. */
 function recipientError(user: User, dest: OneClickToken, recipientType: unknown, recipient: string): string | null {
@@ -110,7 +100,7 @@ function payeeOf(r: PayeeRaw, tokens: OneClickToken[]): Payee {
 export async function listPayees(deps: { db: Db } & Tokens, user: User): Promise<Payee[]> {
   const { results } = await deps.db.prepare("SELECT * FROM payees WHERE owner = ? ORDER BY name, created_at, id LIMIT ?").bind(user.account, MAX_PAYEES).all<PayeeRaw>();
   if (!results.length) return [];
-  const tokens = await listedTokens(deps);
+  const tokens = await tokensOrEmpty(deps.oneclick);
   return results.map((r) => payeeOf({ ...r }, tokens));
 }
 
@@ -176,7 +166,9 @@ export async function createBatch(
   rows.forEach((raw: unknown, k) => {
     const r = isRec(raw) ? raw : {};
     const line = typeof r.line === "number" && Number.isInteger(r.line) && r.line >= 0 ? r.line : k + 1;
-    const fail = (message: string) => errors.push({ line, message });
+    const fail = (message: string): void => {
+      errors.push({ line, message });
+    };
     if (typeof r.name !== "string") return fail("Enter a name");
     const nameError = payeeNameError(r.name);
     if (nameError) return fail(nameError);
@@ -248,7 +240,7 @@ async function rowsFromBody(deps: TransferDeps, user: User, b: Rec, tokens: OneC
   const payees = new Map(results.map((r) => [r.id, { ...r }]));
   for (let k = 0; k < ids.length; k++) {
     const line = k + 1;
-    const id = ids[k];
+    const id: unknown = ids[k];
     const p = typeof id === "string" && ID.test(id) ? payees.get(id) : undefined;
     if (!p) {
       errors.push({ line, message: "Payee not found" });
@@ -323,6 +315,7 @@ async function lineTransfer(deps: TransferDeps, user: User, l: LineRaw): Promise
  */
 function lineState(t: TransferView | undefined, gone: boolean): { state: LineState; canQuote: boolean } {
   if (!t) return { state: "unsent", canQuote: true };
+  // eslint-disable-next-line @typescript-eslint/switch-exhaustiveness-check -- the status column is text, so every other value, known or not, must stay "processing" and never be quotable
   switch (t.status) {
     case "SUCCESS":
       return { state: "sent", canQuote: false };
@@ -356,9 +349,9 @@ async function lineRows(db: Db, batchId: string): Promise<LineRaw[]> {
 
 /** Run `fn` over `items` with at most `limit` calls in flight. */
 async function pool<T>(items: T[], limit: number, fn: (x: T) => Promise<void>): Promise<void> {
-  let next = 0;
+  const queue = items.values(); // shared: each worker takes the next item when it is free
   const worker = async () => {
-    while (next < items.length) await fn(items[next++]);
+    for (const x of queue) await fn(x);
   };
   await Promise.all(Array.from({ length: Math.min(limit, items.length) }, worker));
 }
@@ -403,7 +396,7 @@ async function lineTransfers(
 
 /** The batch with every line's latest transfer (see `lineTransfers`) and the derived summary. */
 export async function getBatch(deps: TransferDeps, user: User, id: string): Promise<BatchView> {
-  return batchView(deps, user, id, await listedTokens(deps));
+  return batchView(deps, user, id, await tokensOrEmpty(deps.oneclick));
 }
 
 async function batchView(deps: TransferDeps, user: User, id: string, tokens: OneClickToken[]): Promise<BatchView> {

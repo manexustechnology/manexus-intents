@@ -63,7 +63,7 @@ export async function getBalances(
   }
   const out: Balance[] = [];
   ids.forEach((tokenId, i) => {
-    const amount = BigInt(amounts[i]);
+    const amount = BigInt(amounts[i] ?? "0"); // same length as `ids`, checked above
     if (amount === 0n) return;
     const known = SETTLEMENT_TOKENS.find((t) => t.tokenId === tokenId);
     const m = meta.get(tokenId);

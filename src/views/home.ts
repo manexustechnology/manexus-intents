@@ -1,3 +1,5 @@
+import type { ActivityItem, MonthSummary } from "../../server/activity.ts";
+import type { Balance } from "../../server/balances.ts";
 import { SETTLEMENT_TOKENS } from "../../shared/assets.ts";
 import { displayStatus, type InvoiceRow } from "../../shared/invoice.ts";
 import { escapeHTML as esc } from "../../shared/text.ts";
@@ -6,8 +8,6 @@ import { api } from "../api.ts";
 import type { Session } from "../wallet/index.ts";
 import { daysUntil, type Bill } from "./bills.ts";
 import { statusChip, totalLabel } from "./invoices.ts";
-
-type Balance = { tokenId: string; symbol: string; blockchain: string; decimals: number; amount: string; formatted: string; usd?: string };
 
 /** Sum of "123.45" strings, in cents, without floats. */
 function sumUsd(values: string[]): string {
@@ -43,8 +43,6 @@ export function payables(bills: Bill[], now = new Date(), days = 14): { totals: 
   return { totals, overdue: open.filter((b) => daysUntil(b.dueDate, now) < 0).length, due: soon.length, count: open.length };
 }
 
-type ActivityItem = { at: string; type: string; title: string; amountFormatted: string; symbol: string; status: string; href: string };
-type MonthSummary = { month: string; tokens: { tokenId: string; symbol: string; receivedFormatted: string; sentFormatted: string; received: string; sent: string }[] };
 const ICONS: Record<string, string> = { invoice_paid: "↓", payment_received_extra: "↓", withdraw: "↑", swap: "⇄", bill: "↑", payroll: "↑" };
 const STATUS_LABEL: Record<string, string> = { paid: "Received", duplicate: "Extra payment", after_cancel: "Extra payment", SUCCESS: "Completed", PROCESSING: "Processing", PENDING_DEPOSIT: "Processing", AWAITING_SIGNATURE: "Awaiting signature", FAILED: "Failed", REFUNDED: "Refunded", INCOMPLETE_DEPOSIT: "Incomplete" };
 

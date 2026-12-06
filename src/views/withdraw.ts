@@ -1,20 +1,14 @@
+import type { Balance } from "../../server/balances.ts";
+import type { OneClickToken as Token } from "../../server/oneclick.ts";
+import type { TransferQuote as Quote, TransferView as Withdrawal } from "../../server/transfers.ts";
 import { supportedChain } from "../../shared/address.ts";
 import { escapeHTML as esc } from "../../shared/text.ts";
 import { baseUnits } from "../../shared/units.ts";
 import { api, postJson } from "../api.ts";
 import { registerKey, signAndSubmit } from "../sign-flow.ts";
-import { countdown, emptyBalanceHtml, msg, routeHtml } from "./transfer-ui.ts";
+import { countdown, emptyBalanceHtml, msg, POLL_MS, routeHtml, statusText, TERMINAL } from "./transfer-ui.ts";
 import { NEAR_WALLETS, walletConnected, type NearWalletId, type Session } from "../wallet/index.ts";
 
-type Balance = { tokenId: string; symbol: string; blockchain: string; decimals: number; amount: string; formatted: string };
-type Token = { assetId: string; symbol: string; blockchain: string; decimals: number };
-type Withdrawal = {
-  depositAddress: string; originSymbol: string; amountFormatted: string;
-  destinationSymbol: string; destinationBlockchain: string; recipient: string;
-  amountOutFormatted: string; minAmountOutFormatted: string;
-  status: string; intentHash?: string; destinationTxHashes: string[]; deadline: string; expired: boolean; expiredUnsubmitted?: boolean; createdAt: string; refreshError?: string;
-};
-type Quote = { depositAddress: string; deadline: string; intent: { standard: "nep413" | "erc191"; payload: unknown }; withdrawal: Withdrawal };
 
 const CHAINS: Record<string, string> = {
   near: "NEAR", eth: "Ethereum", arb: "Arbitrum", base: "Base", op: "Optimism", pol: "Polygon", bsc: "BNB Smart Chain",
@@ -42,18 +36,7 @@ export function explorerLinks(chain: string, hashes: string[]): string {
     .join(" ");
 }
 
-const STATUS_TEXT: Record<string, string> = {
-  AWAITING_SIGNATURE: "Not submitted",
-  PENDING_DEPOSIT: "Submitted",
-  KNOWN_DEPOSIT_TX: "Processing",
-  INCOMPLETE_DEPOSIT: "Processing",
-  PROCESSING: "Processing",
-  SUCCESS: "Sent",
-  REFUNDED: "Refunded to your NEAR Intents balance",
-  FAILED: "Failed",
-};
-const TERMINAL = new Set(["SUCCESS", "REFUNDED", "FAILED"]);
-const POLL_MS = 5_000;
+const STATUS_TEXT = statusText("Sent");
 const tokenLabel = (t: { symbol: string; blockchain: string }) => `${t.symbol} · ${chainName(t.blockchain)}`;
 
 type Step =
@@ -305,7 +288,7 @@ ${TERMINAL.has(w.status) ? `<button class="primary" type="button" id="wd-new">Ne
     error = "";
     draw();
     try {
-      const w = await signAndSubmit<Withdrawal>(
+      const w = await signAndSubmit(
         quote,
         session,
         (st) => {
@@ -374,7 +357,8 @@ ${TERMINAL.has(w.status) ? `<button class="primary" type="button" id="wd-new">Ne
       tokens = t;
       history = h;
       loadError = "";
-      if (!balanceOf(form.origin)) form.origin = balances.length === 1 ? balances[0].tokenId : "";
+      const only = balances[0];
+      if (!balanceOf(form.origin)) form.origin = only && balances.length === 1 ? only.tokenId : "";
     } catch (e) {
       if (!alive) return;
       loadError = msg(e);
