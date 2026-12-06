@@ -15,10 +15,11 @@ const key = envVar('NEAR_AI_API_KEY');
 
 const t0 = Date.now();
 const res = await fetch(`${BASE}/models`, key ? { headers: { authorization: `Bearer ${key}` } } : {});
-const body: any = await res.json().catch(() => null);
+type Model = { id: string; pricing?: { input?: unknown; output?: unknown }; context_length?: unknown; is_ready?: unknown; supported_features?: string[] };
+const body = (await res.json().catch(() => null)) as { data?: Model[] } | null;
 if (!res.ok) console.log('models NOT OK', res.status, JSON.stringify(body));
 console.log('GET /models', res.status, `${Date.now() - t0}ms`, key ? '(with key)' : '(unauthenticated)');
-const models: any[] = body?.data ?? [];
+const models = body?.data ?? [];
 console.log('models:', models.length);
 for (const m of models) {
   console.log(
@@ -42,7 +43,7 @@ if (!key) {
         ...(rf ? { response_format: rf } : {}),
       }),
     });
-    const j: any = await r.json().catch(() => null);
+    const j = (await r.json().catch(() => null)) as { error?: unknown; choices?: { message?: { content?: unknown } }[]; usage?: unknown } | null;
     if (!r.ok) console.log('chat NOT OK', r.status, JSON.stringify(j));
     console.log('chat', rf ? 'json_object' : 'plain', r.status, `${Date.now() - s}ms`,
       JSON.stringify(j?.error ?? { content: j?.choices?.[0]?.message?.content, usage: j?.usage }));

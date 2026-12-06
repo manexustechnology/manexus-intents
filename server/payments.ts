@@ -1,5 +1,5 @@
 import type { Db } from "./db.ts";
-import { HttpError } from "./http.ts";
+import { HttpError, isRec, type Rec } from "./http.ts";
 import { getInvoiceByPublicId } from "./invoices.ts";
 import type { OneClickToken, Quote, QuoteRequest, createOneClick } from "./oneclick.ts";
 import { validDestination, validIntentsAccount } from "../shared/address.ts";
@@ -169,19 +169,17 @@ function attemptFor(inv: InvoiceRow, q: Quote, originAsset: string, refundTo: st
   };
 }
 
-export async function createPaymentQuote(
-  deps: Deps,
-  publicId: string,
-  body: { originAsset: string; refundTo: string },
-): Promise<PaymentAttemptView> {
+/** `input`: `{ originAsset, refundTo }` from the payer. */
+export async function createPaymentQuote(deps: Deps, publicId: string, input: unknown): Promise<PaymentAttemptView> {
   const { db, oneclick, now } = deps;
   const inv = await payableInvoice(db, publicId);
-  if (typeof body?.originAsset !== "string" || typeof body?.refundTo !== "string") throw new HttpError(400, "Choose a token and enter a refund address.");
+  const body: Rec = isRec(input) ? input : {};
+  if (typeof body.originAsset !== "string" || typeof body.refundTo !== "string") throw new HttpError(400, "Choose a token and enter a refund address.");
+  const refundTo = body.refundTo.trim();
   await checkAttemptLimit(db, inv.id);
 
   const token: OneClickToken | undefined = (await oneclick.tokens()).find((t) => t.assetId === body.originAsset);
   if (!token) throw new HttpError(400, "That token is not supported.");
-  const refundTo = body.refundTo.trim();
   if (!validDestination(token.blockchain, refundTo)) throw new HttpError(400, `Enter a valid ${token.blockchain} refund address.`);
 
   const q = await oneclick.quote(invoiceQuoteRequest(inv, { originAsset: token.assetId, source: "ORIGIN_CHAIN", refundTo }, now));
@@ -226,9 +224,10 @@ export async function createIntentsPaymentQuote<T>(
   }
 }
 
-export async function submitDepositTx(deps: Deps, publicId: string, body: { depositAddress: string; txHash: string }): Promise<void> {
+/** `body`: `{ depositAddress, txHash }` from the payer. */
+export async function submitDepositTx(deps: Deps, publicId: string, body: unknown): Promise<void> {
   const inv = await getInvoiceByPublicId(deps.db, publicId);
-  const { depositAddress, txHash } = body ?? ({} as typeof body);
+  const { depositAddress, txHash }: Rec = isRec(body) ? body : {};
   if (typeof depositAddress !== "string" || typeof txHash !== "string") throw new HttpError(400, "Invalid request");
   const hash = txHash.trim();
   if (!hash || hash.length > 200 || /\s/.test(hash)) throw new HttpError(400, "Enter a valid transaction hash.");

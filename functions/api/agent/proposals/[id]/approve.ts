@@ -9,7 +9,6 @@ import { transferDeps } from "../../../../../server/withdraw-deps.ts";
  * Returns the transfer quote to sign (201), or `{ followUp: { payUrl } }` for an overdue invoice (200).
  */
 export const onRequestPost: PagesFunction<Env> = authed(async (user, { request, env, params }) => {
-  const body = (await readJson(request)) as { originAsset?: string };
-  const out = await approveProposal({ ...transferDeps(env), origin: new URL(request.url).origin }, user, String(params.id), body);
+  const out = await approveProposal({ ...transferDeps(env), origin: new URL(request.url).origin }, user, String(params.id), await readJson(request));
   return json(out, "followUp" in out ? 200 : 201);
 });

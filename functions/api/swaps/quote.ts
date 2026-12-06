@@ -5,6 +5,6 @@ import { quoteSwap } from "../../../server/swaps.ts";
 import { transferDeps } from "../../../server/withdraw-deps.ts";
 
 export const onRequestPost: PagesFunction<Env> = authed(
-  async (user, { request, env }) => quoteSwap(transferDeps(env), user, (await readJson(request)) as never),
+  async (user, { request, env }) => quoteSwap(transferDeps(env), user, await readJson(request)),
   201,
 );

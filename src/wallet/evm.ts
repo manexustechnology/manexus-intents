@@ -5,7 +5,7 @@ export type Eip1193Provider = { request(args: { method: string; params?: unknown
 let current: string | null = null;
 
 function provider(): Eip1193Provider {
-  const p = (window as unknown as { ethereum?: Eip1193Provider }).ethereum;
+  const p = (window as { ethereum?: Eip1193Provider }).ethereum;
   if (!p || typeof p.request !== "function") throw new Error("No EVM wallet found. Install or enable a browser wallet such as MetaMask.");
   return p;
 }

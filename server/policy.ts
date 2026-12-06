@@ -178,7 +178,7 @@ const purposeOf = (a: PolicyAction, hash: string) => `${a.kind}:${hash}`;
  * or NEP-413 with `nonce` as the 32-byte nonce and `recipient`); the challenge only verifies that change.
  */
 export async function policyChallenge(
-  db: Db, user: User, action: PolicyAction, now = Date.now(),
+  db: Db, user: User, action: unknown, now = Date.now(),
 ): Promise<{ nonce: string; message: string; recipient: typeof RECIPIENT; hash: string }> {
   const a = await normalizeAction(db, user, action);
   const hash = actionHash(a);
@@ -227,8 +227,8 @@ export async function getPolicy(db: Db, user: User): Promise<PolicyView> {
 }
 
 /** Replace the owner's policy with the signed one. */
-export async function savePolicy(deps: SignDeps, user: User, body: Signed & { policy?: unknown }): Promise<PolicyView> {
-  const b = (isRec(body) ? body : {}) as Signed & { policy?: unknown };
+export async function savePolicy(deps: SignDeps, user: User, body: unknown): Promise<PolicyView> {
+  const b: Signed & { policy?: unknown } = isRec(body) ? body : {};
   const a = await normalizeAction(deps.db, user, { kind: "policy", policy: b.policy });
   if (a.kind !== "policy") throw bad("Invalid policy.");
   await verifyChange(deps, user, a, b);
@@ -252,9 +252,9 @@ export async function listWhitelist(db: Db, user: User): Promise<WhitelistEntry[
 
 /** Add a signed whitelist entry. The token must be listed and the recipient valid for it (as for payees). */
 export async function addWhitelist(
-  deps: SignDeps & { oneclick: { tokens(): Promise<OneClickToken[]> } }, user: User, body: Signed & { entry?: unknown },
+  deps: SignDeps & { oneclick: { tokens(): Promise<OneClickToken[]> } }, user: User, body: unknown,
 ): Promise<WhitelistEntry> {
-  const b = (isRec(body) ? body : {}) as Signed & { entry?: unknown };
+  const b: Signed & { entry?: unknown } = isRec(body) ? body : {};
   const entry = normalizeEntry(b.entry);
   const dest = (await deps.oneclick.tokens()).find((t) => t.assetId === entry.destinationAsset);
   if (!dest) throw bad("That token is not supported.");
@@ -277,8 +277,8 @@ export async function addWhitelist(
 }
 
 /** Remove a signed whitelist entry. Refused (409) while the sweep rule sends to it. */
-export async function removeWhitelist(deps: SignDeps, user: User, body: Signed & { id?: unknown }): Promise<void> {
-  const b = (isRec(body) ? body : {}) as Signed & { id?: unknown };
+export async function removeWhitelist(deps: SignDeps, user: User, body: unknown): Promise<void> {
+  const b: Signed & { id?: unknown } = isRec(body) ? body : {};
   const a = await normalizeAction(deps.db, user, { kind: "whitelist_remove", id: b.id });
   if (a.kind !== "whitelist_remove") throw new HttpError(404, "Whitelist entry not found");
   const exists = await deps.db.prepare("SELECT id FROM whitelist WHERE id = ? AND owner = ?").bind(a.id, user.account).first<{ id: string }>();

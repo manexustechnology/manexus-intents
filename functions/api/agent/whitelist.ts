@@ -8,12 +8,12 @@ export const onRequestGet: PagesFunction<Env> = authed((user, { env }) => listWh
 
 /** `POST /api/agent/whitelist` `{ entry, nonce, signature, publicKey? }`: a signed addition. */
 export const onRequestPost: PagesFunction<Env> = authed(
-  async (user, { request, env }) => addWhitelist(transferDeps(env), user, (await readJson(request)) as never),
+  async (user, { request, env }) => addWhitelist(transferDeps(env), user, await readJson(request)),
   201,
 );
 
 /** `DELETE /api/agent/whitelist` `{ id, nonce, signature, publicKey? }`: a signed removal. */
 export const onRequestDelete: PagesFunction<Env> = authed(async (user, { request, env }) => {
-  await removeWhitelist(transferDeps(env), user, (await readJson(request)) as never);
+  await removeWhitelist(transferDeps(env), user, await readJson(request));
   return { ok: true };
 });

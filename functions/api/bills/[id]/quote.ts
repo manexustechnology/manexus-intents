@@ -5,6 +5,6 @@ import { authed } from "../../../../server/session.ts";
 import { transferDeps } from "../../../../server/withdraw-deps.ts";
 
 export const onRequestPost: PagesFunction<Env> = authed(
-  async (user, { request, env, params }) => quoteBillPayment(transferDeps(env), user, String(params.id), (await readJson(request)) as never),
+  async (user, { request, env, params }) => quoteBillPayment(transferDeps(env), user, String(params.id), await readJson(request)),
   201,
 );

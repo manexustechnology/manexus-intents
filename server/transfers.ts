@@ -42,6 +42,9 @@ export type TransferRequest = {
   billId?: string;
 };
 
+/** A request as it arrives: no field is trusted until `checkRequest` has checked it. */
+export type TransferInput = { [K in keyof TransferRequest]?: unknown };
+
 type Meta = {
   originSymbol: string; originDecimals: number;
   destinationSymbol: string; destinationBlockchain: string; destinationDecimals: number;
@@ -159,7 +162,8 @@ function stored(r: Raw): StoredIntent {
   const s = parseJson(r.intent);
   if (!isRec(s) || (s.standard !== "nep413" && s.standard !== "erc191") || typeof s.deadline !== "string" || !isRec(s.meta))
     throw new HttpError(409, "Quote expired, request a new one");
-  return s as unknown as StoredIntent;
+  // The meta block is written by `prepareChecked` only; its fields are read as stored.
+  return { standard: s.standard, payload: s.payload, deadline: s.deadline, meta: s.meta as Meta };
 }
 
 function upstreamOf(r: Raw): Rec {
@@ -219,9 +223,9 @@ function optionalId(v: unknown, what: string): string | null {
 }
 
 /** Everything about `input` that can be checked before asking 1Click: shape, balance, destination, recipient, rate limit. */
-async function checkRequest(deps: TransferDeps, user: User, input: TransferRequest): Promise<Checked> {
+async function checkRequest(deps: TransferDeps, user: User, input: TransferInput): Promise<Checked> {
   const { db, oneclick, rpc, now } = deps;
-  const b = (isRec(input) ? input : {}) as Rec;
+  const b: TransferInput = isRec(input) ? input : {};
   if (!(TRANSFER_KINDS as readonly unknown[]).includes(b.kind)) throw new HttpError(400, "Unknown transfer type.");
   const kind = b.kind as TransferKind;
   if (b.swapType !== "EXACT_INPUT" && b.swapType !== "EXACT_OUTPUT") throw new HttpError(400, "Unknown swap type.");
@@ -362,12 +366,12 @@ async function prepareChecked(deps: TransferDeps, user: User, c: Checked, q: Quo
  * and the generated intent binds only origin, amount and deposit address, so those fields of `req`
  * are stored on trust.
  */
-export async function prepareTransfer(deps: TransferDeps, user: User, req: TransferRequest, q: Quote): Promise<TransferQuote> {
+export async function prepareTransfer(deps: TransferDeps, user: User, req: TransferInput, q: Quote): Promise<TransferQuote> {
   return prepareChecked(deps, user, await checkRequest(deps, user, req), q);
 }
 
 /** Quote `req` with 1Click and store the unsigned intent the owner must sign. */
-export async function quoteTransfer(deps: TransferDeps, user: User, req: TransferRequest): Promise<TransferQuote> {
+export async function quoteTransfer(deps: TransferDeps, user: User, req: TransferInput): Promise<TransferQuote> {
   const c = await checkRequest(deps, user, req);
   return prepareChecked(deps, user, c, await deps.oneclick.quote(c.request));
 }
@@ -406,11 +410,12 @@ function signatureFields(standard: Standard, sd: Rec): { public_key?: string; si
  * payload (same nonce) can be retried, and intents.near rejects a nonce it has already executed,
  * so a retry can never move funds twice. A recorded attempt keeps the row visible and refreshable.
  */
-export async function submitTransfer(deps: TransferDeps, user: User, body: { depositAddress: string; signedData: unknown }): Promise<TransferView> {
+export async function submitTransfer(deps: TransferDeps, user: User, body: unknown): Promise<TransferView> {
   const { db, oneclick, now } = deps;
-  const sd = isRec(body) ? body.signedData : undefined;
+  const b = isRec(body) ? body : {};
+  const sd = b.signedData;
   if (!isRec(sd) || typeof sd.standard !== "string") throw new HttpError(400, "Invalid signature");
-  const row = await load(db, user, (body as Rec).depositAddress);
+  const row = await load(db, user, b.depositAddress);
   const noun = NOUN[row.kind] ?? "transfer";
   if (row.status !== "AWAITING_SIGNATURE") throw new HttpError(409, `This ${noun} was already submitted`);
   const s = stored(row);

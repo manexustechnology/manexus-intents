@@ -10,7 +10,7 @@ import {
   type TransferQuote,
   type TransferView,
 } from "./transfers.ts";
-import { HttpError, isRec, type Rec } from "./http.ts";
+import { HttpError, isRec } from "./http.ts";
 import type { Session as User } from "./session.ts";
 
 export type WithdrawDeps = TransferDeps;
@@ -27,26 +27,22 @@ async function asWithdrawal<T>(p: Promise<T>): Promise<T> {
   }
 }
 
-export const submitWithdrawal = (deps: WithdrawDeps, user: User, body: { depositAddress: string; signedData: unknown }) =>
+export const submitWithdrawal = (deps: WithdrawDeps, user: User, body: unknown) =>
   asWithdrawal(submitTransfer(deps, user, body));
 export const refreshWithdrawal = (deps: WithdrawDeps, user: User, depositAddress: string) =>
   asWithdrawal(refreshTransfer(deps, user, depositAddress));
 
-export function quoteWithdrawal(
-  deps: WithdrawDeps,
-  user: User,
-  body: { originAsset: string; amount: string; destinationAsset: string; recipient: string },
-): Promise<TransferQuote> {
+export function quoteWithdrawal(deps: WithdrawDeps, user: User, body: unknown): Promise<TransferQuote> {
   // Only these four fields come from the client; kind, swap type, recipient type and slippage are fixed.
-  const b: Rec = isRec(body) ? body : {};
+  const b = isRec(body) ? body : {};
   return quoteTransfer(deps, user, {
     kind: "withdraw",
     swapType: "EXACT_INPUT",
     recipientType: "DESTINATION_CHAIN",
-    originAsset: b.originAsset as string,
-    amount: b.amount as string,
-    destinationAsset: b.destinationAsset as string,
-    recipient: b.recipient as string,
+    originAsset: b.originAsset,
+    amount: b.amount,
+    destinationAsset: b.destinationAsset,
+    recipient: b.recipient,
   });
 }
 

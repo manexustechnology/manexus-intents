@@ -155,7 +155,7 @@ async function payableVendorInvoice(db: Db, user: User, publicId: string): Promi
   return inv;
 }
 
-export async function importManexusInvoice(deps: { db: Db; origin: string }, user: User, link: string): Promise<BillDraft> {
+export async function importManexusInvoice(deps: { db: Db; origin: string }, user: User, link: unknown): Promise<BillDraft> {
   const publicId = parseLink(link, deps.origin);
   await payableVendorInvoice(deps.db, user, publicId);
   const p = await getPublicInvoice(deps.db, publicId);
@@ -321,7 +321,7 @@ function notScheduled(status: BillStatus): HttpError {
  * Quote paying a scheduled bill from the owner's balance token `originAsset`. Returns the unsigned intent
  * to sign; the bill is `paying` until its transfer settles or the quote expires unsigned.
  */
-export async function quoteBillPayment(deps: TransferDeps, user: User, billId: string, body: { originAsset: string }): Promise<TransferQuote> {
+export async function quoteBillPayment(deps: TransferDeps, user: User, billId: string, body: unknown): Promise<TransferQuote> {
   let bill = await getBill(deps.db, user.account, billId);
   if (bill.status === "paying") bill = (await sync(deps, user, bill)).bill;
   if (bill.status !== "scheduled") throw notScheduled(bill.status);

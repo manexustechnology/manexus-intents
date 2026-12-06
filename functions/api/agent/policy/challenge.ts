@@ -8,5 +8,5 @@ import { authed } from "../../../../server/session.ts";
  * `{ kind: "whitelist_add", entry }` or `{ kind: "whitelist_remove", id }`. Returns `{ nonce, message, recipient, hash }`.
  */
 export const onRequestPost: PagesFunction<Env> = authed(async (user, { request, env }) =>
-  policyChallenge(env.DB, user, (await readJson(request)) as never, Date.now()),
+  policyChallenge(env.DB, user, await readJson(request), Date.now()),
 );

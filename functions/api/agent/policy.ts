@@ -8,5 +8,5 @@ export const onRequestGet: PagesFunction<Env> = authed((user, { env }) => getPol
 
 /** `PUT /api/agent/policy` `{ policy, nonce, signature, publicKey? }`: the signed policy (see POST /api/agent/policy/challenge). */
 export const onRequestPut: PagesFunction<Env> = authed(async (user, { request, env }) =>
-  savePolicy(transferDeps(env), user, (await readJson(request)) as never),
+  savePolicy(transferDeps(env), user, await readJson(request)),
 );

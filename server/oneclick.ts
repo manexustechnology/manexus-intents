@@ -50,8 +50,8 @@ export const SWAP_STATUSES = [
 export type SwapStatus = {
   status: (typeof SWAP_STATUSES)[number];
   updatedAt: string;
-  /** The quote 1Click executed. Absent if upstream omits it; reconciliation then decides nothing. */
-  quoteRequest?: QuoteRequest;
+  /** The quote 1Click executed, as echoed (fields unchecked). Absent if upstream omits it; reconciliation then decides nothing. */
+  quoteRequest?: { [K in keyof QuoteRequest]?: unknown };
   /** Deposit address echoed in `quoteResponse.quote`, when upstream includes it. */
   depositAddress?: string;
   amountOut?: string;
@@ -150,7 +150,7 @@ export function createOneClick(opts: { baseUrl: string; apiKey?: string; fetch: 
       return {
         status: status as SwapStatus["status"],
         updatedAt: str(data.updatedAt),
-        ...(isRec(qr) ? { quoteRequest: qr as unknown as QuoteRequest } : {}),
+        ...(isRec(qr) ? { quoteRequest: qr } : {}),
         ...(quote.depositAddress != null ? { depositAddress: str(quote.depositAddress) } : {}),
         ...(sd.amountOut != null ? { amountOut: str(sd.amountOut) } : {}),
         ...(sd.refundedAmount != null ? { refundedAmount: str(sd.refundedAmount) } : {}),
