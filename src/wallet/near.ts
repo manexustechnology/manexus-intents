@@ -43,7 +43,7 @@ export async function connectNear(walletId: NearWalletId): Promise<string> {
  * Buffer.isBuffer ("Invalid nonce. It must be a Buffer with a length of 32 bytes."), and the
  * browser polyfill's isBuffer duck-checks `_isBuffer`, which only Buffer instances carry.
  */
-export async function nep413Nonce(nonce: Uint8Array): Promise<Uint8Array> {
+export async function nep413Nonce(nonce: Uint8Array): Promise<Buffer> {
   return (await import("buffer")).Buffer.from(nonce);
 }
 
@@ -52,7 +52,7 @@ export async function signNep413(p: { message: string; nonce: Uint8Array; recipi
   if (!current) throw new Error("Connect a NEAR wallet first.");
   const wallet = await (await selector()).wallet<InjectedWallet>(current.walletId);
   if (!wallet.signMessage) throw new Error("This wallet cannot sign messages.");
-  const signed = await wallet.signMessage({ message: p.message, nonce: (await nep413Nonce(p.nonce)) as never, recipient: p.recipient });
+  const signed = await wallet.signMessage({ message: p.message, nonce: await nep413Nonce(p.nonce), recipient: p.recipient });
   if (!signed) throw new Error("The wallet did not return a signature.");
   if (signed.accountId !== current.accountId) throw new Error("The wallet signed with a different account than the one connected.");
   return { publicKey: signed.publicKey, signature: signed.signature };

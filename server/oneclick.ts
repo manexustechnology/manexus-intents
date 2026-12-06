@@ -61,6 +61,7 @@ export type SwapStatus = {
 };
 
 const bad = () => new HttpError(502, "NEAR Intents returned an unexpected response");
+const isSwapStatus = (v: unknown): v is SwapStatus["status"] => (SWAP_STATUSES as readonly unknown[]).includes(v);
 const str = (v: unknown): string => {
   if (typeof v !== "string" || !v) throw bad();
   return v;
@@ -143,12 +144,12 @@ export function createOneClick(opts: { baseUrl: string; apiKey?: string; fetch: 
       const data = await call(`/v0/status?${qs}`);
       if (!isRec(data)) throw bad();
       const status = data.status;
-      if (!SWAP_STATUSES.includes(status as never)) throw bad();
+      if (!isSwapStatus(status)) throw bad();
       const qr = isRec(data.quoteResponse) ? data.quoteResponse.quoteRequest : undefined;
       const quote = isRec(data.quoteResponse) && isRec(data.quoteResponse.quote) ? data.quoteResponse.quote : {};
       const sd = isRec(data.swapDetails) ? data.swapDetails : {};
       return {
-        status: status as SwapStatus["status"],
+        status,
         updatedAt: str(data.updatedAt),
         ...(isRec(qr) ? { quoteRequest: qr } : {}),
         ...(quote.depositAddress != null ? { depositAddress: str(quote.depositAddress) } : {}),
