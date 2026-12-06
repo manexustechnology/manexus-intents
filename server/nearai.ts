@@ -41,7 +41,7 @@ export const SUMMARY_MAX_TOKENS = 1000;
 
 export type NearAi = { configured: boolean; chat(messages: ChatMessage[], maxTokens: number): Promise<string> };
 
-export function createNearAi(opts: { baseUrl: string; apiKey?: string; model: string; fetch: typeof fetch }): NearAi {
+export function createNearAi(opts: { baseUrl: string; apiKey?: string | undefined; model: string; fetch: typeof fetch }): NearAi {
   // Called bare: workerd's fetch throws "Illegal invocation" when called as a method of another object.
   const doFetch = opts.fetch;
   return {

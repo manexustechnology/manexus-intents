@@ -156,11 +156,6 @@ ${err ? `<span class="error">${esc(err)}</span>` : ""}</div>`;
 <button class="primary" type="submit" ${payeeBusy ? "disabled" : ""}>${payeeBusy ? esc(payeeBusy) : "Save payee"}</button></form>`;
   }
 
-  function refreshCreate() {
-    const b = q<HTMLButtonElement>("#batch-create");
-    if (b) b.disabled = !canCreate();
-  }
-
   function parseCsv() {
     serverErrors = [];
     preview = csvText ? parsePayrollCsv(csvText, tokens) : null;

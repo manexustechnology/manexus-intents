@@ -37,9 +37,9 @@ export type TransferRequest = {
   recipientType: RecipientType;
   recipient: string;
   slippageBps?: (typeof SLIPPAGE_BPS)[number];
-  reference?: string;
+  reference?: string | undefined;
   batchId?: string;
-  billId?: string;
+  billId?: string | undefined;
 };
 
 /** A request as it arrives: no field is trusted until `checkRequest` has checked it. */

@@ -73,7 +73,7 @@ const hashes = (v: unknown): string[] => {
   return v.map((h) => str(isRec(h) ? h.hash : undefined));
 };
 
-export function createOneClick(opts: { baseUrl: string; apiKey?: string; fetch: typeof fetch }) {
+export function createOneClick(opts: { baseUrl: string; apiKey?: string | undefined; fetch: typeof fetch }) {
   // Called bare: workerd's fetch throws "Illegal invocation" when called as a method of another object.
   const doFetch = opts.fetch;
   async function call(path: string, init: { method?: string; body?: unknown } = {}): Promise<unknown> {
@@ -85,7 +85,7 @@ export function createOneClick(opts: { baseUrl: string; apiKey?: string; fetch: 
       res = await doFetch(opts.baseUrl.replace(/\/$/, "") + path, {
         method: init.method ?? "GET",
         headers,
-        body: init.body === undefined ? undefined : JSON.stringify(init.body),
+        ...(init.body === undefined ? {} : { body: JSON.stringify(init.body) }),
         signal: AbortSignal.timeout(15_000),
       });
     } catch {

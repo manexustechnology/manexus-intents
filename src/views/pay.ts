@@ -11,7 +11,7 @@ import { routeHtml } from "./transfer-ui.ts";
 import { chainName } from "./withdraw.ts";
 
 /** An attempt from the status route, or one just quoted (which has no transaction hashes yet). */
-type Attempt = PaymentAttemptView & { destinationTxHashes?: string[] };
+type Attempt = Omit<PaymentAttemptView, "depositMemo"> & { depositMemo?: string | undefined; destinationTxHashes?: string[] };
 type StatusResponse = StatusResult<Attempt>;
 
 const POLL_MS = 10_000;

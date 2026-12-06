@@ -166,7 +166,9 @@ export async function createBatch(
   rows.forEach((raw: unknown, k) => {
     const r = isRec(raw) ? raw : {};
     const line = typeof r.line === "number" && Number.isInteger(r.line) && r.line >= 0 ? r.line : k + 1;
-    const fail = (message: string) => errors.push({ line, message });
+    const fail = (message: string): void => {
+      errors.push({ line, message });
+    };
     if (typeof r.name !== "string") return fail("Enter a name");
     const nameError = payeeNameError(r.name);
     if (nameError) return fail(nameError);

@@ -25,7 +25,7 @@ export type ReasonContext = {
   invoices: InvoiceLite[]; whitelist: WhitelistEntry[]; policy: Policy | null; now?: Date;
 };
 
-type TokenInfo = { symbol: string; decimals: number; price?: number };
+type TokenInfo = { symbol: string; decimals: number; price?: number | undefined };
 function tokenInfo(ctx: Pick<ReasonContext, "balances" | "tokens">, id: string): TokenInfo | undefined {
   const b = ctx.balances.find((x) => x.tokenId === id);
   const t = ctx.tokens.find((x) => x.assetId === id);
@@ -196,12 +196,6 @@ ${t.refreshError ? `<p class="error" role="alert">${esc(t.refreshError)}</p>` : 
   function followHtml(p: Proposal, payUrl: string): string {
     return `<div id="ag-follow"><p class="agent-reason">${esc(proposalReason(p, ctx()))}</p><p class="muted">Send this pay link to your client. The suggestion is marked as followed up.</p>
 <p><code id="ag-pay-url">${esc(payUrl)}</code></p><div class="invoice-actions"><button class="textbutton" type="button" id="ag-copy">Copy link</button><button class="secondary" type="button" id="ag-done">Back to inbox</button></div></div>`;
-  }
-
-  function setInboxError(e: string) {
-    inboxError = e;
-    const n = q("#ag-flow-error") ?? q("#ag-inbox-error");
-    if (n) n.textContent = e;
   }
 
   function wireInbox() {
