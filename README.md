@@ -185,6 +185,7 @@ Same as [For judges](#for-judges). `npm run dev:api` runs `vite build` and then 
 ```sh
 npm test            # node:test unit and server tests
 npm run typecheck   # app and functions
+npm run lint        # ESLint (typescript-eslint strict, type-aware); the warning count is pinned and may only go down
 npm run build       # typecheck + vite build (needed before preview)
 # then, in a second terminal:
 npx vite preview --port 24012   # stop it with Ctrl+C when done

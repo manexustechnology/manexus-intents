@@ -65,7 +65,7 @@ function totalHtml(d: InvoiceDraft): string {
 export function details(d: InvoiceDraft): string {
   const t = settlementToken(d.tokenId);
   const line = (l: InvoiceDraft["items"][number]) => {
-    let lt = "";
+    let lt: string;
     try {
       lt = formatAmount(baseUnits(l.unitPrice, t.decimals) * BigInt(l.quantity), t.decimals);
     } catch {

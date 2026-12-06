@@ -22,7 +22,7 @@ export type SignOptions = {
 
 /** Whether intents.near accepts NEP-413 signatures from `publicKey` for the signed-in account. */
 export async function keyRegistered(publicKey: string): Promise<boolean> {
-  const st = await api<{ registered: boolean }>(`/api/transfers/key-status?publicKey=${encodeURIComponent(publicKey)}`);
+  const st = await api<{ registered: unknown }>(`/api/transfers/key-status?publicKey=${encodeURIComponent(publicKey)}`);
   return st.registered === true;
 }
 

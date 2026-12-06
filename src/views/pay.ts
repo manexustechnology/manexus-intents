@@ -88,7 +88,7 @@ export function mountPay(el: HTMLElement, params: Record<string, string>): () =>
     const head = `<div class="heading"><div><p class="eyebrow">INVOICE ${esc(inv.data.number)}</p><h1>Pay ${esc(inv.totalFormatted)} ${esc(inv.symbol)}</h1><p class="muted">Paid to ${esc(inv.payTo)} on NEAR Intents</p></div></div>`;
     const summary = `<section class="panel">${details(inv.data)}</section>`;
     const ownAlert = own ? `<p class="error" role="alert">${esc(own)}</p>` : "";
-    let body = "";
+    let body: string;
     if (inv.status === "paid") body = paid(ownAlert);
     else if (inv.status === "cancelled") body = `<section class="panel"><h2>Cancelled</h2>${ownAlert}<p class="muted">This invoice was cancelled and can no longer be paid.</p></section>`;
     else if (attempt && active(attempt)) body = settling(attempt) ? processing(attempt) : instructions(attempt);

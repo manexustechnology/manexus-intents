@@ -6,7 +6,7 @@ import type { BatchLine as Line, BatchView as View, LineState } from "../../serv
 import type { OpenQuote as Quote } from "../../server/transfers.ts";
 import { escapeHTML as esc } from "../../shared/text.ts";
 import { api, postJson } from "../api.ts";
-import { registerKey, signAndSubmit, type TransferView } from "../sign-flow.ts";
+import { registerKey, signAndSubmit } from "../sign-flow.ts";
 import { NEAR_WALLETS, walletConnected, type NearWalletId, type Session } from "../wallet/index.ts";
 import { networkLabel } from "./payroll.ts";
 import { msg, POLL_MS } from "./transfer-ui.ts";
@@ -194,7 +194,7 @@ ${needsNearWallet ? `<label>Wallet<select id="batch-wallet">${NEAR_WALLETS.map((
         }
         if (!alive) return;
         const s = session;
-        await signAndSubmit<TransferView>(
+        await signAndSubmit(
           quote,
           s,
           (st) => {

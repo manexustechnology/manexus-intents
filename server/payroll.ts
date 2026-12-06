@@ -240,7 +240,7 @@ async function rowsFromBody(deps: TransferDeps, user: User, b: Rec, tokens: OneC
   const payees = new Map(results.map((r) => [r.id, { ...r }]));
   for (let k = 0; k < ids.length; k++) {
     const line = k + 1;
-    const id = ids[k];
+    const id: unknown = ids[k];
     const p = typeof id === "string" && ID.test(id) ? payees.get(id) : undefined;
     if (!p) {
       errors.push({ line, message: "Payee not found" });
@@ -315,6 +315,7 @@ async function lineTransfer(deps: TransferDeps, user: User, l: LineRaw): Promise
  */
 function lineState(t: TransferView | undefined, gone: boolean): { state: LineState; canQuote: boolean } {
   if (!t) return { state: "unsent", canQuote: true };
+  // eslint-disable-next-line @typescript-eslint/switch-exhaustiveness-check -- the status column is text: any other value, known or not, must stay "processing" and never be quotable
   switch (t.status) {
     case "SUCCESS":
       return { state: "sent", canQuote: false };

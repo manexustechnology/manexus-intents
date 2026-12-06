@@ -288,7 +288,7 @@ ${TERMINAL.has(w.status) ? `<button class="primary" type="button" id="wd-new">Ne
     error = "";
     draw();
     try {
-      const w = await signAndSubmit<Withdrawal>(
+      const w = await signAndSubmit(
         quote,
         session,
         (st) => {

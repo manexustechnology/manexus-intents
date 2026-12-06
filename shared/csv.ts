@@ -137,7 +137,7 @@ function rowOf(r: Rec, tokens: CsvToken[]): PayrollRow | string {
 export function parsePayrollCsv(text: string, tokens: CsvToken[]): { rows: PayrollRow[]; errors: LineError[] } {
   if (typeof text !== "string") return { rows: [], errors: [{ line: 0, message: "Upload a CSV file." }] };
   if (new TextEncoder().encode(text).length > MAX_CSV_BYTES) return { rows: [], errors: [{ line: 0, message: "The file is larger than 64 KB." }] };
-  const parsed = records(text.replace(/^﻿/, ""));
+  const parsed = records(text.replace(/^\uFEFF/, ""));
   if ("error" in parsed) return { rows: [], errors: [parsed.error] };
   const [head, ...data] = parsed.recs;
   if (!head || head.fields.length !== HEADER.length || head.fields.some((f, i) => f.trim().toLowerCase() !== HEADER[i]))

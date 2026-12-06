@@ -295,7 +295,7 @@ ${t.refreshError ? `<p class="error" role="alert">${esc(t.refreshError)}</p>` : 
     inboxError = "";
     drawInbox();
     try {
-      const t = await signAndSubmit<TransferView>(
+      const t = await signAndSubmit(
         quote, session,
         (st) => {
           if (st === "key" || !alive) return;
@@ -502,7 +502,7 @@ ${s.intro ?? ""}<pre class="sign-message" id="ag-sign-message">${esc(s.challenge
 
   async function loadAi() {
     try {
-      aiConfigured = (await api<{ configured: boolean }>("/api/agent/ai-status")).configured === true;
+      aiConfigured = (await api<{ configured: unknown }>("/api/agent/ai-status")).configured === true;
     } catch {
       aiConfigured = false;
     }

@@ -22,7 +22,7 @@ function selector(): Promise<WalletSelector> {
       import("@near-wallet-selector/hot-wallet"),
     ]);
     return setupWalletSelector({ network: "mainnet", modules: [setupMeteorWallet(), setupHotWallet()] });
-  })().catch((e) => {
+  })().catch((e: unknown) => {
     selectorPromise = null;
     throw e;
   });

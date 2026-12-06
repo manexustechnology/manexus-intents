@@ -277,7 +277,7 @@ ${TERMINAL.has(t.status) ? `<button class="primary" type="button" id="sw-new">Ne
     error = "";
     draw();
     try {
-      const t = await signAndSubmit<TransferView>(
+      const t = await signAndSubmit(
         quote,
         session,
         (st) => {

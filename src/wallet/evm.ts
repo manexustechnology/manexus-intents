@@ -15,8 +15,8 @@ function utf8Hex(s: string): string {
 }
 
 export async function connectEvm(): Promise<string> {
-  const accounts = (await provider().request({ method: "eth_requestAccounts" })) as unknown;
-  const first = Array.isArray(accounts) ? accounts[0] : undefined;
+  const accounts = await provider().request({ method: "eth_requestAccounts" });
+  const first: unknown = Array.isArray(accounts) ? accounts[0] : undefined;
   if (typeof first !== "string" || !/^0x[0-9a-fA-F]{40}$/.test(first)) throw new Error("The wallet did not return an account.");
   current = first.toLowerCase();
   return current;

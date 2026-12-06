@@ -149,7 +149,7 @@ function checkGeneratedIntent(
   if (!(deadline > w.now.getTime())) throw bad();
   const list = body.intents;
   if (!Array.isArray(list) || list.length !== 1) throw bad();
-  const it = list[0];
+  const it: unknown = list[0];
   if (!isRec(it) || Object.keys(it).some((k) => !["intent", "receiver_id", "tokens", "memo"].includes(k))) throw bad();
   if (it.intent !== "transfer" || it.receiver_id !== w.depositAddress || !isRec(it.tokens)) throw bad();
   const tokens = Object.entries(it.tokens);

@@ -4,7 +4,7 @@ import type { OpenQuote as Quote } from "../../server/transfers.ts";
 import { USDC } from "../../shared/assets.ts";
 import { escapeHTML as esc } from "../../shared/text.ts";
 import { api, postJson } from "../api.ts";
-import { registerKey, signAndSubmit, type TransferView } from "../sign-flow.ts";
+import { registerKey, signAndSubmit } from "../sign-flow.ts";
 import { NEAR_WALLETS, walletConnected, type NearWalletId, type Session } from "../wallet/index.ts";
 import { amountLabel, billStatusBadge, dueChip, type Bill } from "./bills.ts";
 import { countdown, emptyBalanceHtml, msg, POLL_MS, statusText } from "./transfer-ui.ts";
@@ -51,7 +51,7 @@ export function mountBill(el: HTMLElement, params: Record<string, string>): () =
     }
     const b = bill;
     const p = payee(b);
-    let action = "";
+    let action: string;
     if (step.kind === "pick") action = pickHtml();
     else if (step.kind === "review") action = reviewHtml(b, step.quote, step.confirmed);
     else if (step.kind === "register") action = registerHtml(step.publicKey);
@@ -270,7 +270,7 @@ ${needsNearWallet ? `<label>Wallet<select id="bill-wallet">${NEAR_WALLETS.map((x
     error = "";
     draw();
     try {
-      await signAndSubmit<TransferView>(
+      await signAndSubmit(
         quote,
         session,
         (st) => {
