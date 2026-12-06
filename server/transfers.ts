@@ -523,11 +523,6 @@ export function lastChecked(row: TransferRow): string {
   return typeof c === "string" && c > row.updated_at ? c : row.updated_at;
 }
 
-/** The stored view without asking 1Click, and whether a `refreshTransfer` would ask it now. 404 when unknown. */
-export async function peekTransfer(deps: Pick<TransferDeps, "db" | "now">, user: User, depositAddress: string): Promise<{ view: TransferView; stale: boolean }> {
-  return peekRow(await load(deps.db, user, depositAddress), deps.now);
-}
-
 /** Current status from 1Click. Upstream errors return the stored state with `refreshError`. */
 export async function refreshTransfer(deps: TransferDeps, user: User, depositAddress: string): Promise<TransferView> {
   return (await refreshRow(deps, user, await load(deps.db, user, depositAddress))).view;

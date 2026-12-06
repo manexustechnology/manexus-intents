@@ -9,4 +9,3 @@ export const transferDeps = (env: Env): TransferDeps => ({
   oneclick: oneClickFor(env),
   now: new Date(),
 });
-export const withdrawDeps = transferDeps;

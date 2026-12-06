@@ -8,7 +8,6 @@ import {
   submitTransfer,
   type TransferDeps,
   type TransferQuote,
-  type TransferStatus,
   type TransferView,
 } from "./transfers.ts";
 import { HttpError } from "./http.ts";
@@ -16,9 +15,6 @@ import { HttpError } from "./http.ts";
 type User = { account: string; kind: "near" | "evm" };
 
 export type WithdrawDeps = TransferDeps;
-export type WithdrawalStatus = TransferStatus;
-export type WithdrawalView = TransferView;
-export type WithdrawalQuote = TransferQuote;
 
 export { keyStatus };
 
@@ -41,7 +37,7 @@ export function quoteWithdrawal(
   deps: WithdrawDeps,
   user: User,
   body: { originAsset: string; amount: string; destinationAsset: string; recipient: string },
-): Promise<WithdrawalQuote> {
+): Promise<TransferQuote> {
   // Only these four fields come from the client; kind, swap type, recipient type and slippage are fixed.
   const b = (typeof body === "object" && body !== null ? body : {}) as Record<string, unknown>;
   return quoteTransfer(deps, user, {
@@ -56,6 +52,6 @@ export function quoteWithdrawal(
 }
 
 /** Withdrawal history (other transfer kinds have their own pages). */
-export function listWithdrawals(deps: Pick<WithdrawDeps, "db" | "now">, user: User): Promise<WithdrawalView[]> {
+export function listWithdrawals(deps: Pick<WithdrawDeps, "db" | "now">, user: User): Promise<TransferView[]> {
   return listTransfers(deps, user, "withdraw");
 }
