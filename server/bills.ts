@@ -4,16 +4,16 @@
 // signs the intent in their wallet. For an imported invoice the same deposit address is also recorded as
 // a payment attempt on the vendor's invoice, so the vendor's own reconciliation marks it paid.
 import { supportedChain, validDestination, validIntentsAccount } from "../shared/address.ts";
-import { SETTLEMENT_TOKENS } from "../shared/assets.ts";
 import { validDate, type InvoiceRow, type InvoiceStatus } from "../shared/invoice.ts";
 import { baseUnits, formatAmount } from "../shared/units.ts";
 import { getBalances } from "./balances.ts";
 import type { Db } from "./db.ts";
-import { HttpError } from "./http.ts";
+import { HttpError, isRec, type Rec } from "./http.ts";
 import { getInvoiceByPublicId, getPublicInvoice } from "./invoices.ts";
-import type { OneClickToken, createOneClick } from "./oneclick.ts";
+import { tokenInfo, tokensOrEmpty, type OneClickToken, type createOneClick } from "./oneclick.ts";
 import { createIntentsPaymentQuote, type Outcome } from "./payments.ts";
 import { refreshInvoice } from "./reconcile.ts";
+import type { Session as User } from "./session.ts";
 import {
   openQuote,
   prepareTransfer,
@@ -29,7 +29,6 @@ import {
   type TransferView,
 } from "./transfers.ts";
 
-type User = { account: string; kind: "near" | "evm" };
 
 export const BILL_STATUSES = ["scheduled", "paying", "paid", "cancelled"] as const;
 export type BillStatus = (typeof BILL_STATUSES)[number];
@@ -68,7 +67,6 @@ type Raw = {
   recipient: string; amount: string; source: BillSource; vendor_public_id: string | null; status: BillStatus; deposit_address: string | null;
   created_at: string; updated_at: string;
 };
-type Rec = Record<string, unknown>;
 type Tokens = { oneclick: Pick<ReturnType<typeof createOneClick>, "tokens"> };
 
 const PUBLIC_ID = /^[A-Za-z0-9_-]{16,64}$/;
@@ -78,7 +76,6 @@ const MAX_BILLS = 1000;
 const PAGE = 100;
 const BILL_SLIPPAGE_BPS = 100;
 
-const isRec = (v: unknown): v is Rec => typeof v === "object" && v !== null && !Array.isArray(v);
 const notFound = () => new HttpError(404, "Bill not found");
 const vendorGone = () => new HttpError(409, "The vendor invoice is no longer payable");
 const duplicateBill = () => new HttpError(409, "You already have an open bill for this invoice");
@@ -95,14 +92,6 @@ function fromRaw(r: Raw): BillRow {
   };
 }
 
-/** Token details for display; settlement tokens are known even when the token list is unavailable. */
-function tokenInfo(assetId: string, tokens: OneClickToken[]): { symbol: string; blockchain: string; decimals?: number } {
-  const t = tokens.find((x) => x.assetId === assetId);
-  if (t) return t;
-  const s = SETTLEMENT_TOKENS.find((x) => x.tokenId === assetId);
-  return s ? { symbol: s.symbol, blockchain: "near", decimals: s.decimals } : { symbol: "", blockchain: "" };
-}
-
 /** Rows with display fields. An unknown token shows no formatted amount rather than raw base units. */
 export function billViews(rows: BillRow[], tokens: OneClickToken[], now: Date): BillView[] {
   const today = now.toISOString().slice(0, 10);
@@ -114,6 +103,11 @@ export function billViews(rows: BillRow[], tokens: OneClickToken[], now: Date): 
       overdue: b.status === "scheduled" && b.dueDate < today,
     };
   });
+}
+
+/** One bill with display fields; the token list is optional. */
+export async function billView(deps: Tokens & { now: Date }, bill: BillRow): Promise<BillView> {
+  return billViews([bill], await tokensOrEmpty(deps.oneclick), deps.now)[0];
 }
 
 export async function getBill(db: Db, owner: string, id: string): Promise<BillRow> {
@@ -396,10 +390,8 @@ export async function refreshBill(deps: TransferDeps, user: User, id: string): P
     }
   }
   const pendingQuote = bill.status === "paying" ? await openQuote(deps.db, user, transfer) : undefined;
-  const tokens = await deps.oneclick.tokens().catch(() => [] as OneClickToken[]);
-  const [view] = billViews([bill], tokens, deps.now);
   return {
-    ...view,
+    ...(await billView(deps, bill)),
     ...(transfer ? { transfer } : {}),
     ...(vendorInvoiceStatus ? { vendorInvoiceStatus } : {}),
     ...(vendorOutcome ? { vendorOutcome } : {}),

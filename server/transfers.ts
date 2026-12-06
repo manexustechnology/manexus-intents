@@ -8,12 +8,12 @@ import { formatAmount } from "../shared/units.ts";
 import { base58 } from "@scure/base";
 import { getBalances, type Balance } from "./balances.ts";
 import type { Db } from "./db.ts";
-import { HttpError } from "./http.ts";
+import { HttpError, isRec, type Rec } from "./http.ts";
 import type { NearRpc } from "./near-rpc.ts";
-import type { OneClickToken, Quote, QuoteRequest, SwapStatus, createOneClick } from "./oneclick.ts";
+import { trimmedStatus, type OneClickToken, type Quote, type QuoteRequest, type SwapStatus, type createOneClick } from "./oneclick.ts";
 import { enforceLimits } from "./policy.ts";
+import type { Session as User } from "./session.ts";
 
-type User = { account: string; kind: "near" | "evm" };
 type Standard = "nep413" | "erc191";
 type OneClick = Pick<ReturnType<typeof createOneClick>, "tokens" | "quote" | "generateIntent" | "submitIntent" | "status">;
 export type TransferDeps = { db: Db; oneclick: OneClick; rpc: NearRpc; now: Date };
@@ -92,8 +92,6 @@ const MAX_REFERENCE = 200;
 const MAX_ID = 100;
 const NOUN: Record<TransferKind, string> = { withdraw: "withdrawal", swap: "swap", bill: "payment", payroll: "payment" };
 
-type Rec = Record<string, unknown>;
-const isRec = (v: unknown): v is Rec => typeof v === "object" && v !== null && !Array.isArray(v);
 const badIntent = (kind: TransferKind) => new HttpError(502, `NEAR Intents returned an unexpected ${NOUN[kind]} intent`);
 const parseJson = (s: unknown): unknown => {
   if (typeof s !== "string") return undefined;
@@ -492,16 +490,6 @@ export async function submitTransfer(deps: TransferDeps, user: User, body: { dep
   return toView(await load(db, user, row.deposit_address), now);
 }
 
-function trimmed(s: SwapStatus): string {
-  const hs = (a: string[]) => a.slice(0, 10).map((h) => h.slice(0, 200));
-  return JSON.stringify({
-    status: s.status, updatedAt: s.updatedAt,
-    ...(s.amountOut !== undefined ? { amountOut: s.amountOut } : {}),
-    ...(s.refundedAmount !== undefined ? { refundedAmount: s.refundedAmount } : {}),
-    originTxHashes: hs(s.originTxHashes), destinationTxHashes: hs(s.destinationTxHashes),
-  });
-}
-
 /** Whether `refreshTransfer` would ask 1Click about this row now: relay attempted, not terminal, not throttled. */
 function stale(row: Raw, now: Date): boolean {
   const attempted = row.status !== "AWAITING_SIGNATURE" || upstreamOf(row).submitAttemptedAt !== undefined;
@@ -574,7 +562,7 @@ export async function refreshRow(
         .prepare(
           "UPDATE withdrawals SET status = 'FAILED', upstream = ?, updated_at = ? WHERE deposit_address = ? AND owner = ? AND status = 'PROCESSING' AND intent_hash IS NULL RETURNING *",
         )
-        .bind(JSON.stringify({ ...JSON.parse(trimmed(s)), stuckSubmit: true }), ts, row.deposit_address, user.account)
+        .bind(JSON.stringify({ ...JSON.parse(trimmedStatus(s)), stuckSubmit: true }), ts, row.deposit_address, user.account)
         .first<Raw>(),
     );
   }
@@ -583,7 +571,7 @@ export async function refreshRow(
   return after(
     await db
       .prepare("UPDATE withdrawals SET status = ?, upstream = ?, updated_at = ? WHERE deposit_address = ? AND owner = ? AND status = ? RETURNING *")
-      .bind(status, hold ? row.upstream : trimmed(s), ts, row.deposit_address, user.account, row.status)
+      .bind(status, hold ? row.upstream : trimmedStatus(s), ts, row.deposit_address, user.account, row.status)
       .first<Raw>(),
   );
 }

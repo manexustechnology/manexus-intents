@@ -1,13 +1,13 @@
 import { SETTLEMENT_TOKENS, settlementToken } from "../shared/assets.ts";
 import { formatAmount } from "../shared/units.ts";
 import type { Db } from "./db.ts";
+import type { Session as User } from "./session.ts";
 import { listTransfers, type TransferKind } from "./transfers.ts";
 
 export type ActivityType = "invoice_paid" | "payment_received_extra" | TransferKind;
 export type ActivityItem = { at: string; type: ActivityType; title: string; amountFormatted: string; symbol: string; status: string; href: string };
 export type MonthSummary = { month: string; tokens: { tokenId: string; symbol: string; received: string; sent: string; receivedFormatted: string; sentFormatted: string }[] };
 
-type User = { account: string; kind: "near" | "evm" };
 type Deps = { db: Db; now: Date };
 type AttemptRow = { outcome: string; amount_out: string | null; updated_at: string; invoice_id: string; token_id: string; data: string };
 

@@ -14,8 +14,8 @@ import { monthSummary } from "./activity.ts";
 import type { NearRpc } from "./near-rpc.ts";
 import type { OneClickToken } from "./oneclick.ts";
 import { parsePolicy, type Policy } from "./policy.ts";
+import type { Session as User } from "./session.ts";
 
-type User = { account: string; kind: "near" | "evm" };
 export type ChatMessage = { role: "system" | "user"; content: string };
 
 const UNAVAILABLE = "AI is unavailable right now";

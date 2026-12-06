@@ -2,8 +2,8 @@ import { isAddress } from "viem";
 
 const EVM_CHAINS = new Set(["eth", "arb", "base", "op", "pol", "bsc", "avax", "gnosis"]);
 const BASE58 = "[1-9A-HJ-NP-Za-km-z]";
-// Same rule as the sign-in normalisation in server/auth.ts.
-const NEAR_ACCOUNT = /^(([a-z\d]+[-_])*[a-z\d]+\.)*([a-z\d]+[-_])*[a-z\d]+$/;
+/** A NEAR account id (named or implicit); callers also bound its length to 2–64. Sign-in uses the same rule. */
+export const NEAR_ACCOUNT = /^(([a-z\d]+[-_])*[a-z\d]+\.)*([a-z\d]+[-_])*[a-z\d]+$/;
 
 export function validDestination(chain: string, address: string): boolean {
   if (EVM_CHAINS.has(chain))

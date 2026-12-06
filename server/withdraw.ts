@@ -10,9 +10,8 @@ import {
   type TransferQuote,
   type TransferView,
 } from "./transfers.ts";
-import { HttpError } from "./http.ts";
-
-type User = { account: string; kind: "near" | "evm" };
+import { HttpError, isRec, type Rec } from "./http.ts";
+import type { Session as User } from "./session.ts";
 
 export type WithdrawDeps = TransferDeps;
 
@@ -39,7 +38,7 @@ export function quoteWithdrawal(
   body: { originAsset: string; amount: string; destinationAsset: string; recipient: string },
 ): Promise<TransferQuote> {
   // Only these four fields come from the client; kind, swap type, recipient type and slippage are fixed.
-  const b = (typeof body === "object" && body !== null ? body : {}) as Record<string, unknown>;
+  const b: Rec = isRec(body) ? body : {};
   return quoteTransfer(deps, user, {
     kind: "withdraw",
     swapType: "EXACT_INPUT",

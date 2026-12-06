@@ -1,19 +1,18 @@
+import type { OneClickToken as Token } from "../../server/oneclick.ts";
+import type { PaymentAttemptView } from "../../server/payments.ts";
+import type { StatusResult } from "../../server/reconcile.ts";
 import { supportedChain } from "../../shared/address.ts";
 import type { PublicInvoice } from "../../shared/invoice.ts";
 import { escapeHTML as esc } from "../../shared/text.ts";
-import { api } from "../api.ts";
+import { api, postJson as post } from "../api.ts";
 import { details } from "./invoice-detail.ts";
 import { txLinks } from "./invoices.ts";
 import { routeHtml } from "./transfer-ui.ts";
 import { chainName } from "./withdraw.ts";
 
-type Token = { assetId: string; symbol: string; blockchain: string; decimals: number };
-type Attempt = {
-  symbol: string; blockchain: string;
-  depositAddress: string; depositMemo?: string; originAsset: string; amountIn: string; amountInFormatted: string;
-  deadline: string; status: string; outcome?: string; expired: boolean; destinationTxHashes?: string[];
-};
-type StatusResponse = { invoiceStatus: PublicInvoice["status"]; attempts: Attempt[]; refreshError?: string };
+/** An attempt from the status route, or one just quoted (which has no transaction hashes yet). */
+type Attempt = PaymentAttemptView & { destinationTxHashes?: string[] };
+type StatusResponse = StatusResult<Attempt>;
 
 const POLL_MS = 10_000;
 const OPEN = new Set(["PENDING_DEPOSIT", "KNOWN_DEPOSIT_TX", "INCOMPLETE_DEPOSIT", "PROCESSING", "SUCCESS"]);
@@ -28,7 +27,6 @@ const EXTRA = "Your payment was received by the business as an extra payment. Co
 const ownNotice = (a: Attempt | undefined) =>
   a?.outcome === "mismatch" ? MISMATCH : a?.outcome === "duplicate" || a?.outcome === "after_cancel" ? EXTRA : "";
 
-const post = <T>(path: string, body: unknown) => api<T>(path, { method: "POST", body: JSON.stringify(body) });
 const label = (t: Token) => `${t.symbol} · ${t.blockchain}`;
 
 function store(key: string, v?: Attempt | null): Attempt | null {

@@ -1,5 +1,6 @@
+import { SETTLEMENT_TOKENS } from "../shared/assets.ts";
 import type { Env } from "./env.ts";
-import { HttpError } from "./http.ts";
+import { HttpError, isRec } from "./http.ts";
 
 export type OneClickToken = {
   assetId: string;
@@ -59,9 +60,7 @@ export type SwapStatus = {
   destinationTxHashes: string[];
 };
 
-type Rec = Record<string, unknown>;
 const bad = () => new HttpError(502, "NEAR Intents returned an unexpected response");
-const isRec = (v: unknown): v is Rec => typeof v === "object" && v !== null && !Array.isArray(v);
 const str = (v: unknown): string => {
   if (typeof v !== "string" || !v) throw bad();
   return v;
@@ -184,6 +183,28 @@ export function createOneClick(opts: { baseUrl: string; apiKey?: string; fetch: 
     },
   };
 }
+
+/** The part of a status worth storing, as JSON: at most 10 hashes per side, each cut to 200 characters. */
+export function trimmedStatus(s: SwapStatus): string {
+  const hs = (a: string[]) => a.slice(0, 10).map((h) => h.slice(0, 200));
+  return JSON.stringify({
+    status: s.status, updatedAt: s.updatedAt,
+    ...(s.amountOut !== undefined ? { amountOut: s.amountOut } : {}),
+    ...(s.refundedAmount !== undefined ? { refundedAmount: s.refundedAmount } : {}),
+    originTxHashes: hs(s.originTxHashes), destinationTxHashes: hs(s.destinationTxHashes),
+  });
+}
+
+/** Token details for display; settlement tokens are known even when the token list is unavailable. */
+export function tokenInfo(assetId: string, tokens: OneClickToken[]): { symbol: string; blockchain: string; decimals?: number } {
+  const t = tokens.find((x) => x.assetId === assetId);
+  if (t) return { symbol: t.symbol, blockchain: t.blockchain, decimals: t.decimals };
+  const s = SETTLEMENT_TOKENS.find((x) => x.tokenId === assetId);
+  return s ? { symbol: s.symbol, blockchain: "near", decimals: s.decimals } : { symbol: "", blockchain: "" };
+}
+
+/** The token list, or none when 1Click cannot be reached (display then falls back to `tokenInfo`). */
+export const tokensOrEmpty = (oc: { tokens(): Promise<OneClickToken[]> }) => oc.tokens().catch(() => [] as OneClickToken[]);
 
 /** The 1Click client for a request's env. Every route builds its client here. */
 export const oneClickFor = (env: Env) =>

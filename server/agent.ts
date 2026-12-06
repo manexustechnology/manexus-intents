@@ -14,10 +14,10 @@ import { HttpError } from "./http.ts";
 import { listIssuedInvoices } from "./invoices.ts";
 import type { NearRpc } from "./near-rpc.ts";
 import type { OneClickToken } from "./oneclick.ts";
+import type { Session as User } from "./session.ts";
 import { peekRow, refreshRow, unsignedForGoodRow, type TransferDeps, type TransferRow } from "./transfers.ts";
 import type { InvoiceRow } from "../shared/invoice.ts";
 
-type User = { account: string; kind: "near" | "evm" };
 export type ProposalType = "convert" | "sweep" | "pay_bill" | "follow_up_invoice";
 export type ProposalStatus = "proposed" | "executing" | "done" | "dismissed" | "expired";
 export type ProposalDraft = { type: ProposalType; dedupKey: string; params: Record<string, string>; expiresAt: string };

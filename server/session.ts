@@ -1,6 +1,6 @@
 import { base64urlnopad } from "@scure/base";
 import type { Env } from "./env.ts";
-import { HttpError } from "./http.ts";
+import { HttpError, handle, json } from "./http.ts";
 
 export type Session = { account: string; kind: "near" | "evm" };
 
@@ -54,6 +54,20 @@ export async function requireUser(req: Request, env: Env): Promise<Session> {
   if (!s) throw new HttpError(401, "Not signed in");
   return s;
 }
+
+type RouteContext = { request: Request; env: Env; params: Record<string, string | string[]> };
+
+/**
+ * A signed-in JSON route: 401 without a valid session, then `fn`'s value as JSON with `status` (a Response
+ * is passed through as it is), and any HttpError as its JSON error body.
+ */
+export const authed =
+  (fn: (user: Session, ctx: RouteContext) => unknown, status = 200) =>
+  (ctx: RouteContext): Promise<Response> =>
+    handle(async () => {
+      const out = await fn(await requireUser(ctx.request, ctx.env), ctx);
+      return out instanceof Response ? out : json(out, status);
+    });
 
 export function sessionCookie(token: string): string {
   return `${SESSION_COOKIE}=${token}; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=${SESSION_TTL_MS / 1000}`;

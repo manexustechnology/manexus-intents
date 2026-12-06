@@ -1,21 +1,19 @@
 // #/payroll: saved payees, payout batches, and "New payout" from a CSV upload or saved payees.
 // The CSV is parsed here only for the preview; the server re-parses the raw text it receives.
+import type { Balance } from "../../server/balances.ts";
+import type { OneClickToken as Token } from "../../server/oneclick.ts";
+import type { BatchListItem as BatchItem, Payee } from "../../server/payroll.ts";
+import type { RecipientType } from "../../server/transfers.ts";
 import { supportedChain } from "../../shared/address.ts";
+import { USDC } from "../../shared/assets.ts";
 import { INTENTS_CHAIN, MAX_CSV_BYTES, MAX_PAYROLL_LINES, parsePayrollCsv, payeeNameError, type LineError, type PayrollRow } from "../../shared/csv.ts";
 import { escapeHTML as esc } from "../../shared/text.ts";
 import { validAmount } from "../../shared/units.ts";
 import { api, ApiError, deleteJson, postJson } from "../api.ts";
-import { msg } from "./transfer-ui.ts";
+import { MAX_OPTIONS, msg } from "./transfer-ui.ts";
 import { chainName } from "./withdraw.ts";
 
-type Token = { assetId: string; symbol: string; blockchain: string; decimals: number };
-type Balance = { tokenId: string; symbol: string; blockchain: string; decimals: number; amount: string; formatted: string };
-type RecipientType = "DESTINATION_CHAIN" | "INTENTS";
-export type Payee = { id: string; name: string; destinationAsset: string; recipientType: RecipientType; recipient: string; symbol: string; blockchain: string; decimals?: number };
-type BatchItem = { id: string; title: string; originAsset: string; createdAt: string; total: number; sent: number };
 
-const USDC = "nep141:17208628f84f5d6ad33f0da3bbbeb27ffcb398eac501a31bd6ad2011e36133a1";
-const MAX_OPTIONS = 100;
 const TEMPLATE = "name,chain,token,address,amount";
 
 /** "NEAR Intents account" or the chain name, for where a payee is paid. */

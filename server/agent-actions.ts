@@ -5,10 +5,10 @@ import { COLS, evaluate, loadEvalInput, sameParams, view, type ProposalRaw } fro
 import { quoteBillPayment } from "./bills.ts";
 import { HttpError } from "./http.ts";
 import { getPolicy } from "./policy.ts";
+import type { Session as User } from "./session.ts";
 import { quoteSwap } from "./swaps.ts";
 import { quoteTransfer, type TransferDeps, type TransferQuote } from "./transfers.ts";
 
-type User = { account: string; kind: "near" | "evm" };
 export type ApproveDeps = TransferDeps & { /** Origin of the request, for the invoice pay link. */ origin: string };
 export type ApproveResult = TransferQuote | { followUp: { payUrl: string } };
 

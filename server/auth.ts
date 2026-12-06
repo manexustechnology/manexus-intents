@@ -2,6 +2,7 @@ import { isAddress, isHex, verifyMessage } from "viem";
 import { ed25519 } from "@noble/curves/ed25519.js";
 import { sha256 } from "@noble/hashes/sha2.js";
 import { base58, base64 } from "@scure/base";
+import { NEAR_ACCOUNT } from "../shared/address.ts";
 import type { Db } from "./db.ts";
 import { HttpError } from "./http.ts";
 import type { NearRpc } from "./near-rpc.ts";
@@ -11,8 +12,6 @@ export const RECIPIENT = "manexus-intents" as const;
 export const NEAR_MESSAGE = "Sign in to Manexus Intents";
 export const CHALLENGE_TTL_MS = 5 * 60 * 1000;
 const NEP413_TAG = 2147484061; // 2**31 + 413
-
-const NEAR_ACCOUNT = /^(([a-z\d]+[-_])*[a-z\d]+\.)*([a-z\d]+[-_])*[a-z\d]+$/;
 
 /** Returns the canonical Intents account id for (account, kind), or null if invalid. */
 export function normalizeAccount(account: unknown, kind: unknown): string | null {

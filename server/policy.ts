@@ -8,13 +8,12 @@ import { supportedChain, validDestination, validIntentsAccount } from "../shared
 import { SETTLEMENT_TOKENS } from "../shared/assets.ts";
 import { CHALLENGE_TTL_MS, RECIPIENT, verifySignedMessage } from "./auth.ts";
 import type { Db } from "./db.ts";
-import { HttpError } from "./http.ts";
+import { HttpError, isRec, type Rec } from "./http.ts";
 import type { NearRpc } from "./near-rpc.ts";
 import type { OneClickToken } from "./oneclick.ts";
+import type { Session as User } from "./session.ts";
 import type { TransferRequest } from "./transfers.ts";
 
-type User = { account: string; kind: "near" | "evm" };
-type Rec = Record<string, unknown>;
 
 export type Policy = {
   version: 1;
@@ -43,7 +42,6 @@ const MAX_LIMIT_TOKENS = 50;
 const MAX_LABEL = 60;
 const DAY_MS = 24 * 3_600_000;
 
-const isRec = (v: unknown): v is Rec => typeof v === "object" && v !== null && !Array.isArray(v);
 const bad = (msg: string) => new HttpError(400, msg);
 const POSITIVE_UNITS = /^[1-9][0-9]{0,77}$/;
 const UNITS = /^(0|[1-9][0-9]{0,77})$/;

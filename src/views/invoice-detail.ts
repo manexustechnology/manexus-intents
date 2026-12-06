@@ -1,3 +1,4 @@
+import type { OwnerAttemptView as Payment, StatusResult } from "../../server/reconcile.ts";
 import { SETTLEMENT_TOKENS, settlementToken } from "../../shared/assets.ts";
 import { invoiceTotal, type InvoiceDraft, type InvoiceRow } from "../../shared/invoice.ts";
 import { escapeHTML as esc } from "../../shared/text.ts";
@@ -5,12 +6,7 @@ import { formatAmount, baseUnits } from "../../shared/units.ts";
 import { api, ApiError } from "../api.ts";
 import { statusChip, totalLabel, txLinks } from "./invoices.ts";
 
-type Payment = {
-  symbol: string; blockchain: string; depositAddress: string; originAsset: string; amountIn: string; amountInFormatted: string;
-  status: string; outcome?: string; expired: boolean; createdAt: string; refundTo: string;
-  originTxHashes: string[]; destinationTxHashes: string[]; amountOut?: string; amountOutFormatted?: string;
-};
-type Payments = { invoiceStatus: InvoiceRow["status"]; attempts: Payment[]; refreshError?: string };
+type Payments = StatusResult<Payment>;
 
 const OUTCOME_LABEL: Record<string, string> = {
   paid: "Paid", duplicate: "Extra payment", after_cancel: "Paid after cancel", refunded: "Refunded", failed: "Failed", mismatch: "Needs review",
